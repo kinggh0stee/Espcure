@@ -36,6 +36,7 @@ Invoke me after:
 - [ ] High-temp ceiling (`max_chamber_temp`) gives the heat-only PID an emergency downward path
 - [ ] Fan commanded ON in the same lambda as any nonzero Peltier `set_level()`; fan `RESTORE_DEFAULT_OFF`
 - [ ] `isnan()` guard present in every lambda that reads a sensor value
+- [ ] `timeout: 95s` filter still on `chamber_temp` and `chamber_rh` — ESPHome's SHT drivers publish nothing on a failed read, so without it a dead sensor freezes at its last value and none of the NaN guards above ever fire mid-run
 
 ### 3. Control logic integrity
 - [ ] PID `kp`, `ki`, `kd` changes are documented in `docs/pid-tuning.md`

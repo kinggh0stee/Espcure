@@ -17,16 +17,17 @@ Example: Reference = 20.0 °C, ESPCure reading = 20.2 °C → offset = −0.2 °
 
 ### Apply the offset
 
-Edit `espcure.yaml` under the SHT45 sensor block:
+Edit `espcure.yaml` under the SHT45 sensor block. **Change only the `offset` value.** Keep the `timeout` line below it: it is a safety filter that makes a dead or disconnected sensor read "unknown" after 95 s, so everything fails safe instead of acting on a frozen reading.
 
 ```yaml
 sensor:
-  - platform: sht4x
+  - platform: ${sht_platform}
     temperature:
       id: chamber_temp
       name: "Chamber Temperature"
       filters:
         - offset: -0.2   # adjust to your measured value
+        - timeout: 95s   # SAFETY: keep -- a dead sensor must read NaN, not freeze
 ```
 
 Re-flash with `esphome run espcure.yaml` or adjust at runtime and reflash once confirmed.
@@ -49,7 +50,15 @@ The SHT45 factory RH accuracy is ±1.0 % (typical). For most installs no offset 
 2. Place the slurry and the SHT45 in a sealed container — do not let moisture contact the sensor directly.
 3. Let equilibrate for 2 hours at a stable room temperature.
 4. Compare ESPCure reading to the reference RH value.
-5. Apply `offset` in the humidity `filters` block the same way as temperature.
+5. Apply `offset` in the humidity `filters` block the same way as temperature. Change only the offset value and keep the `- timeout: 95s` safety line under it:
+
+   ```yaml
+       humidity:
+         id: chamber_rh
+         filters:
+           - offset: 1.0    # adjust to your measured value
+           - timeout: 95s   # SAFETY: keep
+   ```
 
 For most users, a 0–1.5 % offset is sufficient.
 

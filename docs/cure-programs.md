@@ -118,7 +118,7 @@ If chamber air rises above the ceiling (default 27 °C), the Peltier is forced O
 
 ### Sensor Fault
 
-If the chamber sensor stops answering (a loose wire, a failed sensor), its readings turn to "unknown" 95 s after the last good one. Everything then fails safe: the Peltier stops, the heater drops to 0, and Chamber Status shows **Sensor Fault**. The cure program's day schedule keeps running, and control resumes by itself as soon as readings return. Sensor Fault also shows for the first few seconds after boot, before the first reading.
+If the chamber sensor stops answering (a loose wire, a failed sensor), its readings turn to "unknown" 95 s after the last good one. Everything then fails safe: the Peltier stops, the heater drops to 0, and Chamber Status shows **Sensor Fault**. The cure program's day schedule keeps running, and control resumes by itself as soon as readings return. Sensor Fault also shows for up to about half a minute after boot, before the first reading.
 
 ---
 

@@ -72,6 +72,7 @@ Full details are in [Cooling Loop](cooling-loop.md).
 | Never reaches setpoint (offset) | ki too low | Increase ki 50 % |
 | Very slow approach (> 1 h) | kp too low | Increase kp 25 % |
 | Spiky noise on output | kd too high or sensor noise | Increase `derivative_averaging_samples` |
+| Heater surges briefly after a sensor fault clears | ESPHome's PID integrates the whole outage in one step when readings return (bounded by `max_integral: 1.0`) | Normal and short-lived in a room colder than the target; it settles within a few cycles. Not a tuning problem. |
 | Heater never activates | Chamber is above the target temperature | Normal. The heater only pulls the chamber up to the target (default 17.2 °C) and never cools. The Peltier is driven by humidity, not temperature, except above the safety ceiling. |
 
 ---

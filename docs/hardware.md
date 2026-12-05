@@ -14,7 +14,7 @@
 | 8 | **12 V PSU** | Generic 12 V 300 W switching PSU (25 A) | 25 A headroom covers 2× TECs + heater (4.2 A) + fans comfortably |
 | 9 | **Buck converter** | 12 V → 5 V DC-DC buck (e.g. LM2596 or MP1584EN module) | Steps 12 V rail down to 5 V for ESP32 VIN — eliminates the separate 5 V PSU |
 | 10 | **OLED display** | SSD1306 0.96" 128×64 I²C OLED (e.g. AliExpress ~$3) | Shares GPIO21/22 I²C bus — no extra wiring beyond VCC/GND |
-| 11 | **Misc** | Wire: 12 AWG (main feed + negative return), 14 AWG (Peltier branch), 16 AWG (heater branch), 18 AWG (fan rail), 22–18 AWG (buck input + signals); inline blade-fuse holder (main) + 4-way blade fuse block (Peltier, heater, fans, buck); lever nuts (Wago 221); heat shrink; 3× SSR heatsinks | Wire each section for its fuse (see [Fusing](#fusing)). SSR-40 DDs must be mounted on a heatsink when carrying > 5 A |
+| 11 | **Misc** | Wire: 12 AWG (main feed + negative return; 10 AWG if your measured total needs the 25 A main fuse), 14 AWG (Peltier branch), 16 AWG (heater branch), 18 AWG (fan rail), 22–18 AWG (buck input + signals); inline blade-fuse holder (main; rated for 10 AWG if you use the 25 A option) + 4-way blade fuse block (Peltier, heater, fans, buck); lever nuts (Wago 221); heat shrink; 3× SSR heatsinks | Wire each section for its fuse (see [Fusing](#fusing)). SSR-40 DDs must be mounted on a heatsink when carrying > 5 A |
 | 12 | **Thermal cutoffs** (recommended) | 2× KSD301-type normally-closed bimetal thermostat, ~60–70 °C, rated ≥ the TEC's current at 12 V DC | One on each TEC hot-side heatsink, in series with that TEC's supply (see [Recommended: hot-side thermal cutoffs](#recommended-hot-side-thermal-cutoffs)) |
 
 ## GPIO Pinout
@@ -194,7 +194,7 @@ Fuse every branch on the 12 V **positive** side with automotive blade fuses: an 
 
 | Section | Typical load | Fuse | Minimum wire (copper) |
 |---|---|---|---|
-| Main feed: PSU +12 V → fuse block, and PSU −12 V → common return bus | ~15–17 A with everything running | 20 A | 12 AWG |
+| Main feed: PSU +12 V → fuse block, and PSU −12 V → common return bus | ~15–17 A with everything running (measure it) | 20 A (25 A if the measured total exceeds 16 A, within the PSU rating) | 12 AWG (10 AWG with the 25 A fuse) |
 | Peltier: fuse → SSR → TECs, and return | ~10–12 A for two TEC1-12706-class modules | 15 A | 14 AWG |
 | Heater element: fuse → SSR → PTC, and return | 4.2 A running; up to 2–3× that for a few seconds from cold | 7.5 A (10 A if cold starts blow it) | 16 AWG |
 | Fan rail: fuse → SSR → 3 fans, and return | ~0.3–0.9 A | 2 A | 18 AWG (the fans' own pigtails are fine) |
@@ -202,7 +202,7 @@ Fuse every branch on the 12 V **positive** side with automotive blade fuses: an 
 | GPIO → SSR inputs, I²C, buck → ESP32 | signal | — | 22–18 AWG |
 
 - **The heater and the fans must be on separate fuses.** On one shared fuse, the PTC's cold-start surge could blow it and take the fans down while the TECs (on their own branch) keep running with no hot-side airflow. The firmware has no way to see a dead fan.
-- **Main fuse:** size it for the main feed wire and the combined running load (~15–17 A), not by adding up the branch fuses. 20 A on 12 AWG fits; use the PSU's own rating instead if that is lower. Measure the total current with the TECs and the heater both running: above 16 A, the 20 A fuse would sit over 80 % loaded, so use a 25 A main fuse on 10 AWG instead, as long as that doesn't exceed the PSU's rating.
+- **Main fuse:** size it for the main feed wire and the combined running load (~15–17 A), not by adding up the branch fuses. 20 A on 12 AWG fits; use the PSU's own rating instead if that is lower. Measure the total current with the TECs and the heater both running: above 16 A, the 20 A fuse would sit over 80 % loaded, so use a 25 A main fuse on 10 AWG instead, in an inline holder rated for 10 AWG wire and 25 A, as long as that doesn't exceed the PSU's rating.
 - **TEC current isn't fixed by this design.** Measure the Peltier branch current at a cold start; the 15 A fuse should be at least 125 % of it. Two TEC1-12706-class modules (about 5–6 A each at 12 V) fit. Higher-current modules need a bigger fuse, heavier wire and a bigger PSU.
 - **PSU:** the 300 W / 25 A supply in the BOM covers both TECs, the heater and the fans together. A ~100 W supply (about 8 A) cannot.
 
@@ -214,3 +214,5 @@ Choose the reset type deliberately:
 
 - **Auto-reset** parts close again as the heatsink cools. With a dead fan, that TEC then cycles on and off. This is safe, but the chamber cools only intermittently.
 - **Manual-reset** parts stay open until you press their button, so a fan failure can't go unnoticed.
+
+Prefer **manual-reset** for unattended runs. An auto-reset part breaks the full TEC current every time it cycles, so its contacts wear through a 10-day cure with a dead fan.

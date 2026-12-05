@@ -102,8 +102,9 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 > - ~~Verify each SSR-40 DD triggers reliably at 3.3 V~~ ✅ **verified on the reference unit (2026-07)** — all three SSRs trigger reliably at 3.3 V, no NPN driver needed. Still re-verify on any new build (see `docs/hardware.md`)
 > - Confirm the hot-side fan energizes the instant the Peltier turns on (shared fan rail)
 > - Verify a time source syncs — HA time or SNTP; either one keeps the clock valid (drives the epoch-anchored cure-program day advancement)
+> - **Sensor-fault bench test (v1.7.0)** — unplug the SHT sensor mid-run: within ~2.5 min Chamber Status → "Sensor Fault", OLED → "SENSOR FAULT", PID Heat Output and Peltier Duty → 0; plug it back in and control resumes (the fail-safe is compile-tested only so far)
 > - **Validate the v1.7.0 soft humidity floor on real hardware** — on a warm day (chamber > ~20 °C during the cure hold), check that Dew Point Target rises above the setpoint and RH holds near floor + 3 % without Peltier full-on/off swings (the behaviour so far is simulation-validated only). Also count Peltier on/off cycles from the Peltier Duty history: the simulation shows ~4–5 per hour while the soft floor regulates (the normal Allende rhythm, but ~4× v1.6.1's count in a warm room, where v1.6.1 sat in long hard-floor lockouts instead)
-> - **Re-check the fusing on the reference unit** against the v1.7.0 table in `docs/hardware.md` (heater and fan rail on separate fuses, buck input fused, wire gauges); measure the TEC branch current at a cold start and confirm the 15 A fuse is ≥ 125 % of it; consider fitting the recommended hot-side thermal cutoffs
+> - **Re-check the fusing on the reference unit** against the v1.7.0 table in `docs/hardware.md` (heater and fan rail on separate fuses, buck input fused, wire gauges); measure the TEC branch current at a cold start and confirm the 15 A fuse is ≥ 125 % of it; measure the total current with the TECs and heater both on (above 16 A → 25 A main fuse on 10 AWG, within the PSU rating); consider fitting the recommended hot-side thermal cutoffs
 
 ---
 
@@ -139,6 +140,7 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 
 - [ ] Wiring photo guide (reference photos for each SSR connection)
 - [ ] Draw the fuses (main, Peltier, heater, fan rail, buck) in `docs/wiring_power.png` — edit `docs/wiring_diagrams.py` and re-render; the diagram currently carries a "fuses not drawn" note
+- [ ] Consider enforcing the heater-target cap on the device (clamp the climate target below `max_chamber_temp` in firmware): the 26 °C cap is a web-UI/HA limit only, and the device web page (no `web_server` auth) accepts any target over REST from the LAN. Optionally add `web_server: auth:` (needs new `!secret` keys)
 - [ ] Verify the SHT31 Clear Sensor Condensation heater pulse on real SHT31 hardware (v1.7.0 sends the raw `0x306D`/`0x3066` commands; compile-tested only — the reference unit runs an SHT45)
 - [ ] Video walkthrough of web UI and HA dashboard
 - [x] GitHub Actions CI — `.github/workflows/validate.yml` runs `esphome config` + compiles both sensor variants on PRs

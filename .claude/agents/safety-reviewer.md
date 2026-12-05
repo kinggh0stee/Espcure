@@ -22,7 +22,7 @@ You are the safety reviewer for **EspCure**. Your approval is required before an
 - [ ] DC SSR used for Peltier (not AC SSR)
 - [ ] Peltier output is `ledc` 15 Hz, written only by the 20 s Allende lambda and the 60 s frost-guard lambda (no climate `cool_output`)
 - [ ] Fuses present on each circuit branch — Peltier, heater, fan rail and buck input each fused separately; the heater and fans must **never** share a fuse (a blown shared fuse leaves the TECs running with no fans)
-- [ ] Wire gauge ≥ its fuse rating, on both conductors (docs/hardware.md "Fusing": 12 AWG main feed + return at 20 A, 14 AWG Peltier at 15 A, 16 AWG heater at 7.5 A; 18 AWG only for the fan rail/signals); 14 AWG for mains
+- [ ] Wire gauge ≥ its fuse rating, on both conductors (docs/hardware.md "Fusing": 12 AWG main feed + return at 20 A, or 10 AWG at 25 A when the measured total exceeds 16 A, 14 AWG Peltier at 15 A, 16 AWG heater at 7.5 A; 18 AWG only for the fan rail/signals); 14 AWG for mains
 - [ ] Hot-side thermal cutoff (NC bimetal, ~60–70 °C, DC-rated for the TEC current) recommended on each TEC heatsink — the only protection against a dead fan the firmware can't see
 - [ ] Polarity correct on Peltier (reversing polarity reverses hot/cold sides)
 

@@ -17,16 +17,19 @@ All notable changes to EspCure are documented here.
   - In a cool chamber (17–19 °C) it never engages. The existing hard floor (Peltier off below Min Chamber RH) remains as the backstop.
 - **Dew Point Target sensor** (Humidity & Dew Point group): the target the loop is actually chasing. It equals the Dew Point Setpoint normally and reads higher while the soft floor is holding a warm chamber up. OLED page 1's `SP` now shows the target, marked `*` when it has been raised.
 - **"Over-Temp" Chamber Status** while the high-temp safety ceiling forces the Peltier on. Previously this read as plain "Cooling".
-- **"Sensor Fault" Chamber Status** (highest priority) while the chamber sensor gives no reading: 95 s after it stops answering, and for the first seconds after boot. The example HA alert in `docs/cure-programs.md` and the Mushroom status chip include it.
+- **"Sensor Fault" Chamber Status** (highest priority) while the chamber sensor gives no reading: 95 s after it stops answering, and for up to about half a minute after boot. The example HA alert in `docs/cure-programs.md` and the Mushroom status chip include it.
 - **Cooling Loop (Allende) card on both HA dashboards**: Cool Gain, Dew Point Deadband, live Cool Bias with a plain-language reading, and the Reset Cool Bias button. The plain edition's card also shows the dry floor, Dew Point Target and Peltier duty. Previously these were reachable only through the device web UI or the HA device page.
 - **Dashboards:** Dew Point Target on both (Overview, history graphs, and the ApexCharts "Dew Point vs Target" chart). The Mushroom edition adds an Over-Temp status chip.
-- **Docs:** a "Dry Floor / Over-Temp" HA alert automation example in `docs/cure-programs.md`.
+- **Docs:** a "Dry Floor / Over-Temp / Sensor Fault" HA alert automation example in `docs/cure-programs.md`.
 
 ### Changed
 - **Manual "10-Day Program Day" edits now take effect within 60 s.** Setting day N still re-anchors the schedule (as if the run had started N days ago). It now also applies that day's dew-point setpoint straight away, and setting day 10 completes the program. Previously the new setpoint waited for the next day boundary, up to 24 h later. An edit made before the clock is valid is applied once it is.
 - **The high-temp safety ceiling now has 1 °C of hysteresis.** It forces the Peltier on above Max Chamber Temperature and lets go only once the chamber is 1 °C below it. Previously it let go the moment the chamber dipped under the ceiling, so a hot room flipped the TECs between 100 % and off every few minutes.
 - **The heater's target temperature is capped at 26 °C in the web UI and Home Assistant** (was ESPHome's default 30 °C), below the default 27 °C ceiling, so the heater isn't set to fight the Peltier the ceiling forces on. This is a UI limit; the device doesn't clamp a target sent by other means.
 - **The 2-hour temperature average is dropped after 30 minutes without a valid reading** and re-seeded from the next one, so a long sensor fault can't leave the soft floor working from an hours-old temperature. The 30 minutes run from when the sensor's reading turns invalid, 95 s after it stops answering (see the frozen-sensor fix below).
+- **The cooling loop's sensor-fault step also checks the raw temperature and humidity**, not just the dew point, which refreshes only every 30 s. The Peltier now stops on the first 20 s tick after the 95 s sensor timeout fires.
+- **OLED page 1 shows `SENSOR FAULT`** when the chamber sensor stops answering mid-run. It shows `Sensor init...` only in the first minute after boot.
+- **Mushroom dashboard tiles show "—"** (grey icon) for an unknown temperature, humidity, dew point or dew point error, instead of a misleading "0.0 °C" during a sensor fault or while the device is offline.
 - **SHT31: Clear Sensor Condensation sends heater-off a second time**, 200 ms after the final reading. A command that lands while the sensor is mid-measurement is rejected, and a lost "off" would leave the heater on until reboot.
 - **Dew Point Error** is now measured against the Dew Point Target (what the loop acts on) instead of the raw setpoint. The two are identical unless the soft floor is active.
 - **The dry-floor flag is evaluated on every 20 s tick**, ahead of the frost, ceiling and mode guards, so the flag and Chamber Status stay accurate while another guard owns the Peltier.
@@ -63,11 +66,12 @@ All notable changes to EspCure are documented here.
   - **Hardware:**
     - The SHT45 has no on-demand heater, so its Clear Sensor Condensation button only takes a fresh reading.
     - **Fusing reworked.** The heater and the fan rail shared one 5 A fuse, already 90–100 % loaded before the heater's cold-start surge. If it blew, the fans died while the TECs, on their own branch, kept running with no hot-side airflow. They now have separate fuses (7.5 A heater, 2 A fans), and the buck converter input gets its own 1–2 A fuse.
-    - The main fuse is sized for its feed wire and the running load, wire sizes cover both conductors of every run, and builders are told to measure the TEC current.
+    - The main fuse is sized for its feed wire and the running load: 20 A on 12 AWG, or 25 A on 10 AWG if the measured total exceeds 16 A. Wire sizes cover both conductors of every run, and builders are told to measure the TEC and total current.
     - A normally-closed thermal cutoff on each TEC heatsink is recommended (new BOM row), and the power diagram now notes that it doesn't draw the fuses.
     - Wire gauges are now matched to the fuse ratings: 18 AWG is fine for the fan rail and signals, but not for the 15 A Peltier branch or the main feed.
     - The 100 W PSU example was dropped, since it can't run both TECs and the heater.
-  - **Calibration:** the SHT31 heater pulse makes the sensor read warm and **dry** (RH down), not "temperature and RH up".
+  - **Calibration:** the SHT31 heater pulse makes the sensor read warm and **dry** (RH down), not "temperature and RH up". The offset examples now keep the `timeout: 95s` safety line, so pasting them can't remove the dead-sensor protection.
+  - **Setup / TODO:** a sensor-fault bench test (unplug the sensor mid-run) is in the first-run checklist.
   - **Cure programs:** the program needs a valid clock (HA or SNTP) to advance; it was described as "preferred but not required".
   - **Setup / README / CLAUDE.md:** the Mushroom dashboard needs five HACS cards (Plotly Graph Card and card-mod were missing from the lists).
   - **PID tuning:** the 17.2 °C default replaces stale 15.6 °C references; heat-only autotune needs the chamber to cool below the target on its own.

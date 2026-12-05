@@ -24,7 +24,7 @@ HA entity IDs are `<domain>.<device_name>_<entity name>`: lowercase, with non-al
 | `sensor.espcure_peltier_dehumidify_duty` | Sensor | % Peltier duty |
 | `sensor.espcure_cool_bias_allende` | Sensor | Allende integrator 0–3; ≈ 2× the duty needed (3 = over capacity, 0 = drying on its own) |
 | `sensor.espcure_pid_heat_output` / `sensor.espcure_pid_integral` | Sensor | Heater PID diagnostics |
-| `sensor.espcure_chamber_status` | Text | `Sensor Fault` / `Frost Guard` / `Over-Temp` / `Dry Floor` / `Cooling` / `Heating` / `Idle` (priority order; `Sensor Fault` also shows for a few seconds after boot) |
+| `sensor.espcure_chamber_status` | Text | `Sensor Fault` / `Frost Guard` / `Over-Temp` / `Dry Floor` / `Cooling` / `Heating` / `Idle` (priority order; `Sensor Fault` also shows for up to ~30 s after boot) |
 | `sensor.espcure_10_day_program_status` | Text | e.g. `Day 3/10 — Dry 12.2°C` |
 | `sensor.espcure_firmware_version`, `sensor.espcure_ip_address`, `sensor.espcure_wifi_signal`, `sensor.espcure_uptime` | Sensor | Diagnostics |
 | `switch.espcure_10_day_dry_program` | Switch | The only built-in cure program |

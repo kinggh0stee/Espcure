@@ -27,6 +27,7 @@ There's no active temperature *cooling*: the chamber floats with the room (typic
 - **Dew point + Dew Point Target sensors**: dew point is derived from the SHT45 readings with the Magnus formula; the target shows what the loop is chasing.
 - **Temperature safety ceiling**: forces the Peltier ON if the chamber exceeds 27 °C, whatever the humidity demand (Chamber Status **Over-Temp**).
 - **Frost floor**: the Peltier is suspended below 4 °C while the heater keeps running to aid recovery; no cold-plate sensor needed.
+- **Sensor-fault fail-safe**: if the chamber sensor stops answering, its readings turn to "unknown" after 95 s. Then the Peltier and heater switch off and Chamber Status shows **Sensor Fault** until readings return.
 - **SSD1306 OLED display**: three pages (temp/RH/dew point vs target, control settings, program status); the BOOT button (GPIO9) switches pages.
 - **WS2812 RGB LED** (GPIO8, built-in) — cure-progress indicator at 50% brightness: purple when idle (no program), fades blue→green during active program (by day), solid green when cured, white blink during frost guard (safety); toggled by **Status LED Enable** switch
 - **Device-hosted web UI** at `http://espcure.local`: ESPHome's built-in web app (`web_server` v3) with entities in six groups (Climate & Temperature, Humidity & Dew Point, Cure Programs, Status & Indicators, Setup & Tuning, Diagnostics); no HA required.

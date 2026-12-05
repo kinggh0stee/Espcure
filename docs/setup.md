@@ -198,6 +198,7 @@ A complete 5-tab Lovelace dashboard is at `docs/ha-dashboard.yaml` and needs no 
 - [ ] Dew-point humidity mode is active by default
 - [ ] 10-Day Dry Program switch is OFF by default
 - [ ] HA device shows all entities after integration is added
+- [ ] **Sensor-fault bench test**: with the chamber running, unplug the SHT sensor's I²C lead. Within about 2.5 minutes, Chamber Status should show **Sensor Fault**, the OLED **SENSOR FAULT**, and PID Heat Output and Peltier Duty should both read 0. Plug it back in, and control resumes on its own.
 
 ---
 
