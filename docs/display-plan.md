@@ -32,15 +32,15 @@ Both devices share the I²C bus. No pull-up resistors needed if the SHT45 breako
 
 ## 3-Page Display
 
-The display cycles every 5 seconds automatically. Press the **BOOT button** (GPIO9, built into the DevKitC-1) to cycle pages manually.
+The display starts on the main page and refreshes its content every 5 s. Pages don't change on their own: press the **BOOT button** (GPIO9, built into the DevKitC-1) to step to the next page. A short press (≤ 350 ms) switches pages, and the new page is drawn immediately.
 
 | Page | Content |
 |---|---|
-| **Main** | Temperature °C (large) + RH % (large), dew point, VPD, chamber status, temp setpoint, frost banner |
-| **Control** | Humidity control mode, temp setpoint (°C), frost floor, WiFi signal |
-| **Programs** | 10-Day Dry program status, active humidity/DP error |
+| **Main** | Temperature °C (large) + RH % (large); dew point vs target (`SP`, marked `*` when the soft humidity floor has raised the target above the Dew Point Setpoint); DP error + chamber status; bottom row: frost banner, program day + temp target, or standby |
+| **Control** | Humidity control mode, temp setpoint (°C), frost and dry floors, WiFi signal |
+| **Programs** | 10-Day Dry program status, DP error |
 
-The display auto-updates every 5 s. Page advance respects the 5 s timer — a manual press restarts it from that page.
+The OLED font is Roboto with ESPHome's default glyph set. It covers Latin text, `°`, `—` and `*` but **not** arrows such as `→`: a missing glyph draws an empty box and logs a warning on every refresh. Keep OLED strings to those characters.
 
 ---
 
@@ -73,13 +73,18 @@ For a richer UI with color coding:
 |---|---|
 | VCC | 3.3V |
 | GND | GND |
-| SCL / SCK | GPIO4 |
+| SCL / SCK | GPIO2 |
 | SDA / MOSI | GPIO6 |
 | RES / RST | GPIO7 |
 | DC | GPIO10 |
 | CS | GPIO11 |
 
-> GPIO12–17 are used by the SPI flash on most ESP32-C6 modules — avoid them.
+> Pins to avoid on the ESP32-C6:
+>
+> - **GPIO24–30** belong to the SPI flash (ESPHome rejects them).
+> - **GPIO12/13** are the USB-Serial-JTAG D−/D+.
+> - **GPIO16/17** are UART0 TX/RX, wired to the DevKitC-1's USB-UART bridge.
+> - **GPIO4, 5, 8, 9 and 15** are strapping pins, read at reset. ESPHome warns about them, and EspCure already uses 5, 8 and 9 with care. That's why SCK goes on GPIO2 rather than GPIO4.
 >
 > **GPIO10 is shared:** the optional cold-plate DS18B20 (commented section in `espcure.yaml`) also uses GPIO10. Pick one — the TFT DC line *or* the DS18B20 — not both. If you want both, move the DS18B20 to GPIO20.
 
@@ -87,7 +92,7 @@ For a richer UI with color coding:
 
 ```yaml
 spi:
-  clk_pin: GPIO4
+  clk_pin: GPIO2
   mosi_pin: GPIO6
 
 display:
@@ -111,7 +116,7 @@ display:
           it.printf(10, 40,  id(font_l), teal,   "%.1f C",   id(chamber_temp).state);
           it.printf(160, 40, id(font_l), teal,   "%.0f%%",   id(chamber_rh).state);
           it.printf(10, 100, id(font_m), white,  "Dew Pt: %.1f C", id(dew_point).state);
-          it.printf(10, 120, id(font_m), white,  "VPD:    %.2f kPa", id(vpd).state);
+          it.printf(10, 120, id(font_m), yellow, "Target: %.1f C", id(dp_target));
           auto sc = id(frost_active) ? red : white;
           it.printf(10, 160, id(font_s), sc,     "%s", id(chamber_status).state.c_str());
           it.printf(10, 178, id(font_s), white,  "%s", id(humidity_control_mode).state.c_str());
@@ -139,6 +144,6 @@ Color coding convention:
 | 21 | I²C SDA (SHT45 + OLED) |
 | 22 | I²C SCL (SHT45 + OLED) |
 | 23 | **Free** (formerly dehumidifier relay) |
-| **Free** | GPIO0–4, 6–7, 10–11, 20 |
+| **Free** | GPIO0–3, 6–7, 10–11, 20, 23; also GPIO4 and 15 (strapping pins: usable, but ESPHome warns) |
 
-GPIO10–11 are available for the TFT DC/CS lines without reassigning anything — but note GPIO10 is the same pin the optional cold-plate DS18B20 would use, so the TFT and the DS18B20 can't both claim it (move the DS18B20 to GPIO20 if you need both).
+GPIO2, 6, 7, 10 and 11 cover all five TFT lines without reassigning anything. GPIO10 is also the pin the optional cold-plate DS18B20 would use, so the TFT and the DS18B20 can't both have it. Move the DS18B20 to GPIO20 if you need both.

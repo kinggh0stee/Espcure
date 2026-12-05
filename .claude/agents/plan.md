@@ -1,6 +1,6 @@
 ---
 name: plan
-model: claude-opus-4-8
+model: opus
 description: >
   Architecture and planning agent for EspCure. Use before any non-trivial
   change: new hardware components, control algorithm changes, wiring
@@ -36,8 +36,8 @@ Your role is to think deeply before any code is written. When invoked, produce:
 - Safety ceiling: `max_chamber_temp` (default 27 °C) forces the Peltier on (heat-only PID can't cool)
 
 **ESPHome constraints:**
-- Peltier (GPIO18) and heater (GPIO19) are `ledc` 15 Hz; Peltier has exactly one writer (never a climate `cool_output`)
-- Whenever the Peltier is set to 1.0, turn the fan on in the same lambda (hot-side airflow)
+- Peltier (GPIO18) and heater (GPIO19) are `ledc` 15 Hz; the Peltier is written only by the 20 s Allende lambda and the 60 s frost-guard lambda (never a climate `cool_output`)
+- Whenever the Peltier output is nonzero (any duty, not just 1.0), turn the fan on in the same lambda (hot-side airflow); round sub-1 % and NaN duty to 0 first
 - Secrets via `!secret` only — never hard-code credentials
 - Validate with `esphome config espcure.yaml` before any flash
 

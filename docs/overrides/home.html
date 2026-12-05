@@ -52,7 +52,7 @@
         <div class="ec-diagram__card ec-diagram__card--sensor">
           <span class="ec-diagram__icon">🌡️</span>
           <span>SHT45</span>
-          <small>Temp · RH · Dew Pt · VPD</small>
+          <small>Temp · RH · Dew Point</small>
         </div>
         <div class="ec-diagram__card ec-diagram__card--mcu">
           <span class="ec-diagram__icon">⚡</span>
@@ -76,31 +76,31 @@
     <div class="ec-feature-card">
       <div class="ec-feature-card__icon">🌡️</div>
       <h3>Heat-Only PID Temperature</h3>
-      <p>The heater chases temperature with a tunable PID (default 60 °F / 15.6 °C); the Peltier chases dew point. A high-temp safety ceiling forces cooling if the chamber ever overheats. Built-in autotune button.</p>
+      <p>The heater chases temperature with a tunable PID (default 63 °F / 17.2 °C); the Peltier chases dew point. A high-temp safety ceiling forces cooling if the chamber ever overheats. Built-in autotune button.</p>
     </div>
 
     <div class="ec-feature-card">
       <div class="ec-feature-card__icon">💧</div>
-      <h3>Dew Point + VPD</h3>
-      <p>Controls humidity by dew point — exactly how the Cannatrol works — by running the Peltier cold plate to condense moisture. Switch between dew-point and VPD modes in Home Assistant. VPD shown as a live sensor.</p>
+      <h3>Dew Point Control</h3>
+      <p>Controls humidity by dew point, the approach popularized by the Cannatrol, running the Peltier cold plate to condense moisture with a self-tuning loop. A temperature-aware humidity floor keeps a warm chamber from over-drying.</p>
     </div>
 
     <div class="ec-feature-card">
       <div class="ec-feature-card__icon">🌱</div>
       <h3>Auto Cure Program</h3>
-      <p>Enable the 10-Day Dry recipe and walk away. It ramps dew point gently then holds at precise setpoints, stepping automatically at midnight. No manual control needed.</p>
+      <p>Enable the 10-Day Dry recipe and walk away. It ramps dew point gently, then holds at precise setpoints, stepping every 24 hours from the moment you start it. It survives reboots and outages and switches itself off when the cure is done.</p>
     </div>
 
     <div class="ec-feature-card">
       <div class="ec-feature-card__icon">🏠</div>
       <h3>Home Assistant Native</h3>
-      <p>Encrypted native API integration. Climate entity, all sensors, setpoint numbers, and program switches show up instantly. OTA updates, fallback AP, local web UI.</p>
+      <p>Encrypted native API integration. The climate entity, all sensors, setpoint numbers and the program switch show up instantly. OTA updates, fallback AP, local web UI.</p>
     </div>
 
     <div class="ec-feature-card">
       <div class="ec-feature-card__icon">🛡️</div>
       <h3>Frost Protection</h3>
-      <p>Software frost floor keeps the chamber from over-cooling. Configurable minimum temperature — PID suspends automatically and resumes when the chamber recovers.</p>
+      <p>A software frost floor keeps the chamber from over-cooling. Below a configurable minimum temperature the Peltier is suspended (the heater keeps running) and resumes when the chamber recovers. A dry floor does the same for humidity.</p>
     </div>
 
     <div class="ec-feature-card">
@@ -153,6 +153,8 @@
       <div class="ec-step__body">
         <strong>Clone & configure</strong>
         <pre><code>git clone https://github.com/kinggh0stee/Espcure
+cd Espcure
+pip install -r requirements.txt
 cp secrets.yaml.example secrets.yaml
 # fill in WiFi + API key</code></pre>
       </div>

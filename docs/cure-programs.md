@@ -4,8 +4,8 @@
 
 EspCure uses a **decoupled control topology**:
 
-- **Temperature (heater only)**: PID loop targets 17.2 °C by default, rarely activates (chamber floats 17–19 °C). A safety ceiling at 27 °C forces the Peltier ON above that point regardless of humidity demand.
-- **Humidity (Peltier cold plate)**: Self-tuning Allende loop on dew point, runs every 20 s with continuous duty (0–100%, learned via adaptive bias), condensing moisture from the air onto the Peltier cold plate. This is the sole dehumidification mechanism. See `docs/cooling-loop.md` for tuning details.
+- **Temperature (heater only)**: the PID targets 17.2 °C by default and rarely runs (the chamber floats at 17–19 °C). Above a 27 °C safety ceiling, the Peltier is forced ON whatever the humidity demand, and Chamber Status shows **Over-Temp**.
+- **Humidity (Peltier cold plate)**: a self-tuning Allende loop on dew point runs every 20 s with continuous duty from 0 to 100 %, learned through an adaptive bias. It condenses moisture from the air onto the Peltier cold plate, the only dehumidifier. It chases the **Dew Point Target**: the setpoint, raised by the soft humidity floor when the chamber is warm (see [Humidity floors](#humidity-floors-min-chamber-rh)). Tuning details are in [Cooling Loop](cooling-loop.md).
 - **Fan (GPIO5)**: runs **continuously while a cure program is active** (constant air circulation for even drying); otherwise ON when the Peltier is cooling OR the heater is heating, and OFF when idle with no program.
 
 ## Humidity Control Mode
@@ -22,7 +22,7 @@ The Peltier is driven by **Dew Point** control — the only user-selectable humi
 
 ## Built-in Program
 
-One automated cure program is available. Time sync is preferred but not required — the program self-heals missed ticks and operates with SNTP fallback.
+One automated cure program is available. It needs a valid clock to advance: Home Assistant time or internet time (SNTP), either one. Without a clock the program waits at day 0 (15.6 °C) until one becomes available, then self-heals any missed ticks.
 
 ### 10-Day Dry Program
 
@@ -42,7 +42,7 @@ Temperature stays at 17.2 °C throughout — the heater holds the floor while th
 - Sets the temperature target to 17.2 °C
 - Sets the dew point to 15.6 °C (ramp start)
 - Resets the day counter (shows Day 1)
-- Anchors the program start time to the current moment
+- Anchors the program start time within a minute, as soon as the clock is valid
 
 **The 2-day ramp**: dew point starts at 15.6 °C on enable, reaches 13.9 °C one day later, and reaches 12.2 °C two days from start — a gentle ramp that lets the Peltier begin condensing without aggressively drying the material.
 
@@ -53,11 +53,22 @@ Temperature stays at 17.2 °C throughout — the heater holds the floor while th
 - Days 6–9: hold 11.1 °C (cure phase, 4 days)
 - Day ≥10: program auto-disables
 
-Days are true 24-hour periods from program start, not calendar-midnight boundaries. A program started at 11 PM on one day is not treated as "two days old" the next morning — it ages by actual hours elapsed. If the device loses connection or restarts mid-program, the day counter catches up on the next valid time source (HA time preferred, SNTP fallback, or manual edit). A reboot **resumes** an in-flight program where it left off — it never resets the schedule; only toggling the program switch off and back on starts fresh (v1.6.1+).
+Days are true 24-hour periods from program start, not calendar-midnight boundaries. A program started at 11 PM is not "two days old" the next morning; it ages by actual hours elapsed. The day check runs every 60 s against the device clock, which Home Assistant or internet time (SNTP) keeps set; either source is enough.
 
-**Manual day edit**: Dragging the **10-Day Program Day** number re-anchors the program. Setting it to day N is equivalent to re-starting the program N days ago, re-locking the schedule.
+- **Outages self-heal.** If the device loses its network or power mid-program, the day counter catches up to the right day (jumping any missed days) as soon as the clock is valid again.
+- **A reboot resumes** an in-flight program where it left off. It never resets the schedule; only switching the program off and back on starts fresh.
+- **Stopping sticks** (v1.7.0+). Starting or stopping the program is written to flash within seconds, so a power cut right after you stop a run can't bring it back.
 
-**Status sensor**: `10-Day Program Status` shows e.g. `Day 3/10 — Dry 12.2°C`.
+**Manual day edit**: setting the **10-Day Program Day** number to N re-anchors the schedule, as if the program had started N days ago. Within 60 s:
+
+- that day's dew-point setpoint is applied (for example, jumping to day 6 switches to the 11.1 °C cure hold), and
+- setting day 10 completes the program (switch off, LED solid green).
+
+However it finishes (naturally, by a manual day 10, or by catching up after an outage past day 10), completion leaves the **11.1 °C cure hold** active, with Dew Point mode still ON. The chamber keeps holding cure conditions until you change the setpoint.
+
+Before v1.7.0 the new setpoint waited for the next day boundary, up to 24 h later. An edit made before the clock is valid is applied once it is. Edits while the program is off are ignored: switching the program on always starts at day 0.
+
+**Status sensor**: `10-Day Program Status` shows, for example, `Day 3/10 — Dry 12.2°C`, or `Day 1/10 — Ramp to 12.2°C` during the ramp.
 
 ---
 
@@ -67,9 +78,9 @@ When no program is running, set the dew-point target manually:
 
 **Dew Point Mode** (the only selectable mode):
 - **Dew Point Setpoint** — target dew point °C
-- **Dew Point Deadband** — ± band around setpoint (full value, not halved); default 0.1 °C. Gates the Allende bias adaptation and the satisfied-cutoff — see `docs/cooling-loop.md`
+- **Dew Point Deadband**: the ± band around the target (the full value, not halved); default 0.1 °C. It gates the Allende bias adaptation and the satisfied cutoff; see [Cooling Loop](cooling-loop.md).
 
-The **Dew Point Error** diagnostic sensor shows the current deviation from dew-point setpoint (positive = too humid).
+The **Dew Point Target** sensor shows what the loop is actually chasing: the setpoint, or higher when the soft humidity floor has raised it. The **Dew Point Error** diagnostic is dew point minus that target (positive = too humid). On the OLED, `SP` shows the target, with a `*` when it is raised.
 
 ---
 
@@ -80,15 +91,34 @@ The **Dew Point Error** diagnostic sensor shows the current deviation from dew-p
 
 If chamber air temperature (SHT45) drops below the floor (default 4 °C), the Peltier is suspended until the chamber recovers 2 °C above that point. The heater continues running to aid recovery. Adjust in HA via the **Min Chamber Temperature** number entity.
 
-### Dry Floor (Min Chamber RH)
+### Humidity floors (Min Chamber RH)
 
-If chamber relative humidity drops below the floor (default 55%), the Peltier is suspended until humidity recovers 3% above that point. The dry floor mirrors the frost floor on the humidity side — a safety net against over-drying the product. Chamber RH typically stays 65–75% during normal operation, so the 55% floor is rarely triggered except in a runaway dehumidification scenario. Adjust in HA via the **Min Chamber RH (Dry Floor)** number entity (range 30–60%).
+The program's dew-point targets assume a chamber at about 17 °C, and **the same dew point is drier air in a warmer chamber**. EspCure can't actively cool, so a warm room means a warm chamber:
 
-Note: the dew-point setpoint schedule continues advancing while the dry floor holds the Peltier off — only the duty output is gated.
+| Chamber temp | RH at the 11.1 °C cure hold |
+|---|---|
+| 17.2 °C | 67 % |
+| 19 °C | 60 % |
+| 20 °C | 56.5 % |
+| 21 °C | 53 % |
+| 22 °C | 50 % |
+
+The **Min Chamber RH (Dry Floor)** setting (default 55 %, range 30–60 %) protects against this in two layers:
+
+- **Soft floor (v1.7.0+).** The cooling loop raises its dew-point target so it never dries the chamber below **floor + 3 %** (58 % by default), using the chamber's 2-hour average temperature. In a warm chamber the Peltier then holds about 58 % instead of drying toward 50 %. The **Dew Point Target** sensor and the OLED `SP …*` show when this is active. In a chamber near 17–19 °C it never engages.
+- **Hard floor.** If RH still drops **below the floor itself**, the Peltier is suspended (Chamber Status **Dry Floor**) until RH recovers above floor + 3 %. This also covers drying the Peltier didn't cause, such as a leaky door or a dry room.
+
+Raise the floor if a warm chamber still cures drier than you like (60 % gives a 63 % soft floor). EspCure has no humidifier, so the floors can only stop removing moisture. If the room air or the material is already drier than the floor, RH can still sit below it; keeping the room near 17–19 °C is the real fix.
+
+The dew-point setpoint schedule keeps advancing while either floor is active. Only the Peltier is affected.
 
 ### Safety Ceiling (Max Chamber Temp)
 
-If chamber air temperature exceeds the ceiling (default 27 °C), the Peltier is forced ON regardless of humidity demand, giving temperature an emergency downward authority. User-adjustable 22–32 °C in HA via **Max Chamber Temperature** number entity. This does not normally activate during standard 17–19 °C operation.
+If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand, until the chamber is 1 °C below the ceiling. This gives temperature an emergency way down. Chamber Status shows **Over-Temp**. Adjust it from 22 to 32 °C with the **Max Chamber Temperature** number entity. It doesn't normally activate at 17–19 °C. The heater target is capped at 26 °C in the web UI and Home Assistant so it isn't set to fight the default ceiling; if you lower the ceiling, keep the target below it.
+
+### Sensor Fault
+
+If the chamber sensor stops answering (a loose wire, a failed sensor), its readings turn to "unknown" 95 s after the last good one. Everything then fails safe: the Peltier stops, the heater drops to 0, and Chamber Status shows **Sensor Fault**. The cure program's day schedule keeps running, and control resumes by itself as soon as readings return. Sensor Fault also shows for up to about half a minute after boot, before the first reading.
 
 ---
 
@@ -154,6 +184,32 @@ actions:
     data:
       title: "EspCure Warning"
       message: "Frost floor active — Peltier suspended until chamber warms."
+mode: single
+```
+
+### Alert: Chamber Drying Out, Overheating or Sensor Fault
+
+Chamber Status reads `Dry Floor` while the hard humidity floor holds the Peltier off, `Over-Temp` while the safety ceiling forces it on, and `Sensor Fault` while the chamber sensor isn't answering (the chamber is uncontrolled). Any of them lasting a while is worth a look: a warm room, a leaky door, a failed hot-side fan, or a loose sensor wire.
+
+```yaml
+alias: "EspCure — Dry Floor / Over-Temp / Sensor Fault"
+triggers:
+  - trigger: state
+    entity_id: sensor.espcure_chamber_status
+    to:
+      - "Dry Floor"
+      - "Over-Temp"
+      - "Sensor Fault"
+    for:
+      minutes: 30
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "EspCure Warning"
+      message: >
+        Chamber status has been {{ states('sensor.espcure_chamber_status') }}
+        for 30 minutes (RH {{ states('sensor.espcure_chamber_humidity') }} %,
+        {{ states('sensor.espcure_chamber_temperature') }} °C).
 mode: single
 ```
 

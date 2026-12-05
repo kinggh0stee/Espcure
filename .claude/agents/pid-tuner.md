@@ -1,6 +1,6 @@
 ---
 name: pid-tuner
-model: claude-sonnet-4-6
+model: sonnet
 description: >
   PID control specialist for EspCure temperature control. Use to interpret
   autotune results, diagnose oscillation or slow response, calculate new

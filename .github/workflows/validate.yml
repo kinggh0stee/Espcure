@@ -15,6 +15,8 @@ on:
       - 'secrets.yaml.example'
       - 'requirements.txt'
       - '.github/workflows/validate.yml'
+  # Manual re-run from the Actions tab (e.g. after a toolchain cache expiry).
+  workflow_dispatch:
 
 jobs:
   validate:
@@ -23,10 +25,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
@@ -61,7 +63,9 @@ jobs:
           # enum/method typo (e.g. the SHT heater API) only surfaces here. We
           # compile BOTH sensor variants so either sht_platform stays buildable.
           - sensor: SHT31
-            overrides: "-s sht_platform sht3xd"
+            # Override the heater statements too, so the SHT31's real heater
+            # commands (not the default sht4x no-ops) are what gets compiled.
+            overrides: "-s sht_platform sht3xd -s sht_heater_on 'id(sht45).write_command((uint16_t) 0x306D);' -s sht_heater_off 'id(sht45).write_command((uint16_t) 0x3066);'"
           - sensor: SHT45
             # sht4x has no on-demand heater API — the heater statements are
             # no-ops (";") so the Clear Sensor Condensation button still compiles.
@@ -69,17 +73,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
 
       - name: Cache PlatformIO & ESPHome build
         # The ESP-IDF toolchain is large; cache it so only the first run is slow.
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.platformio

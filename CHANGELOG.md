@@ -6,13 +6,79 @@ All notable changes to EspCure are documented here.
 
 ## [Unreleased]
 
+## v1.7.0 — 2026-12-05
+
+**Upgrading from v1.6.x:** OTA as usual; no migration is needed. One new entity, `sensor.espcure_dew_point_target`, appears in Home Assistant. If your chamber runs warmer than about 19.5 °C during the cure hold, expect the Peltier to work less and RH to hold near 58 % rather than sinking toward 50 %. That is the new soft floor at work.
+
 ### Added
-- **Cooling Loop (Allende) tuning card on both HA dashboards** — Cool Gain, Dew Point Deadband, live Cool Bias (the Mushroom edition flags a bias pinned at 0 or 3 in red with the suggested fix), Peltier duty, and the Reset Cool Bias button. Previously these were reachable only via the device web UI or the HA device page.
+- **Temperature-aware humidity floor ("soft floor").** The program's dew-point targets assume a chamber at about 17 °C, but EspCure can't actively cool, and the same dew point is drier air in a warmer chamber. The 11.1 °C cure hold is 67 % RH at 17.2 °C, 56.5 % at 20 °C and 50 % at 22 °C. The 20 s cooling loop now raises its dew-point target to whatever gives **Min Chamber RH + 3 %** (58 % by default) at the chamber's **2-hour average temperature**, whenever that is above the setpoint.
+  - The average, not the live reading, is deliberate: the Peltier cools the chamber as it runs, and a live-temperature target fed that back into the loop and swung it between full-on and off.
+  - Simulated in a 22.5 °C room, v1.7.0 holds RH at 57.9 ± 0.1 % with no hard-floor trips, against 56.4 ± 3.4 % and 8 trips in 42 h on v1.6.1.
+  - In a cool chamber (17–19 °C) it never engages. The existing hard floor (Peltier off below Min Chamber RH) remains as the backstop.
+- **Dew Point Target sensor** (Humidity & Dew Point group): the target the loop is actually chasing. It equals the Dew Point Setpoint normally and reads higher while the soft floor is holding a warm chamber up. OLED page 1's `SP` now shows the target, marked `*` when it has been raised.
+- **"Over-Temp" Chamber Status** while the high-temp safety ceiling forces the Peltier on. Previously this read as plain "Cooling".
+- **"Sensor Fault" Chamber Status** (highest priority) while the chamber sensor gives no reading: 95 s after it stops answering, and for up to about half a minute after boot. The example HA alert in `docs/cure-programs.md` and the Mushroom status chip include it.
+- **Cooling Loop (Allende) card on both HA dashboards**: Cool Gain, Dew Point Deadband, live Cool Bias with a plain-language reading, and the Reset Cool Bias button. The plain edition's card also shows the dry floor, Dew Point Target and Peltier duty. Previously these were reachable only through the device web UI or the HA device page.
+- **Dashboards:** Dew Point Target on both (Overview, history graphs, and the ApexCharts "Dew Point vs Target" chart). The Mushroom edition adds an Over-Temp status chip.
+- **Docs:** a "Dry Floor / Over-Temp / Sensor Fault" HA alert automation example in `docs/cure-programs.md`.
+
+### Changed
+- **Manual "10-Day Program Day" edits now take effect within 60 s.** Setting day N still re-anchors the schedule (as if the run had started N days ago). It now also applies that day's dew-point setpoint straight away, and setting day 10 completes the program. Previously the new setpoint waited for the next day boundary, up to 24 h later. An edit made before the clock is valid is applied once it is.
+- **The high-temp safety ceiling now has 1 °C of hysteresis.** It forces the Peltier on above Max Chamber Temperature and lets go only once the chamber is 1 °C below it. Previously it let go the moment the chamber dipped under the ceiling, so a hot room flipped the TECs between 100 % and off every few minutes.
+- **The heater's target temperature is capped at 26 °C in the web UI and Home Assistant** (was ESPHome's default 30 °C), below the default 27 °C ceiling, so the heater isn't set to fight the Peltier the ceiling forces on. This is a UI limit; the device doesn't clamp a target sent by other means.
+- **The 2-hour temperature average is dropped after 30 minutes without a valid reading** and re-seeded from the next one, so a long sensor fault can't leave the soft floor working from an hours-old temperature. The 30 minutes run from when the sensor's reading turns invalid, 95 s after it stops answering (see the frozen-sensor fix below).
+- **The cooling loop's sensor-fault step also checks the raw temperature and humidity**, not just the dew point, which refreshes only every 30 s. The Peltier now stops on the first 20 s tick after the 95 s sensor timeout fires.
+- **OLED page 1 shows `SENSOR FAULT`** when the chamber sensor stops answering mid-run. It shows `Sensor init...` only in the first minute after boot.
+- **Mushroom dashboard tiles show "—"** for an unknown temperature, humidity, dew point or dew point error, with grey temperature, humidity and dew-point-error icons. Before, they showed a misleading "0.0 °C" during a sensor fault or while the device was offline.
+- **SHT31: Clear Sensor Condensation sends heater-off a second time**, 200 ms after the final reading. A command that lands while the sensor is mid-measurement is rejected, and a lost "off" would leave the heater on until reboot.
+- **Dew Point Error** is now measured against the Dew Point Target (what the loop acts on) instead of the raw setpoint. The two are identical unless the soft floor is active.
+- **The dry-floor flag is evaluated on every 20 s tick**, ahead of the frost, ceiling and mode guards, so the flag and Chamber Status stay accurate while another guard owns the Peltier.
+- **Peltier duty below 1 % is rounded to 0.** Every nonzero TEC duty now has the fan commanded on in the same pass. Previously a duty under 1 % drove the TEC without the fan.
+- **10-Day Program Status / OLED page 3:** the ramp phase reads `Ramp to 12.2°C` (was `Ramp→12.2°C`); see Fixed.
+- **CI:**
+  - GitHub Actions moved to Node 24 majors (`checkout@v7`, `setup-python@v7`, `cache@v6`).
+  - The ESPHome Validate workflow can now be run by hand (`workflow_dispatch`).
+  - The SHT31 build now compiles the SHT31's real heater statements; it used to compile the SHT45 no-ops.
+- **Docs:** `docs/cooling-loop.md` rewritten. It covers the soft and hard floors, an RH-versus-temperature table, what the Cool Bias actually means, and when (rarely) to touch gain, deadband or the bias reset.
+- Project tooling: sub-agent model pins replaced with tier aliases; the project permission list no longer pre-approves flashing (`esphome run`) and installs from `requirements.txt` only.
 
 ### Fixed
-- **Docs: the "Dew Point Out of Range" HA automation example referenced a non-existent entity** (`sensor.espcure_chamber_dew_point`) — corrected to `sensor.espcure_dew_point`. Copies of the old example never fired.
-- **Docs: the "10-Day Dry Complete" HA automation now fires only on auto-completion** (day counter ≥ 10 condition) instead of on any program switch-off, including a manual cancel.
-- **Changelog: the Deadband-rename entry (v1.5.0, below) wrongly claimed the HA entity ID was unchanged.** Corrected with a migration note.
+- **A failed chamber sensor froze at its last reading, so nothing failed safe** (existed since the first release).
+  - ESPHome's SHT drivers publish nothing when a read fails, so after a wiring or sensor failure mid-run, the last temperature and humidity stayed on display indefinitely.
+  - The frost guard, the safety ceiling, the humidity floors and the heater PID all kept acting on the stale values. The heater could stay at its last duty, and the cooling loop's bias could drift to full Peltier power. The "sensor fault" fail-safe only ever applied before the first reading after boot.
+  - Both chamber sensors now have a `timeout: 95s` filter, which reports "unknown" (NaN) after three missed 30 s readings. Then the Peltier stops, the heater drops to 0, the over-temp latch releases, and Chamber Status shows **Sensor Fault**. Control resumes when readings return.
+- **Finishing the program early left the wrong humidity setpoint.**
+  - A manual "day 10", or catching up past day 10 after an outage, completed the program (LED "cured") but kept the stage it jumped from. Jumping from day 0 left a 15.6 °C dew point, about 90 % RH at 17.2 °C; an outage from day 4 left 12.2 °C.
+  - Completion now always leaves the 11.1 °C cure hold, as a natural finish does.
+- **SHT31: Clear Sensor Condensation never actually pulsed the heater.** ESPHome's `set_heater_enabled()` only stores a flag that the driver sends once at boot. The SHT31 heater statements now send the sensor's heater enable/disable commands (`0x306D` / `0x3066`) directly. This is compile-tested in CI but not yet hardware-tested. SHT45 behavior is unchanged: a fresh reading only.
+- **The fan rule now holds even for an invalid output.** An invalid (NaN) Peltier duty is treated as 0, and an invalid stored Cool Bias resets to 1.0. Before, a NaN could slip past the sub-1 % check, skip the fan command and reach the output. It could not happen in practice; this is hardening.
+- **Stopping the 10-Day Dry program could be undone by a power cut.** The program switch and its start anchor are restored values, written to flash in 5-minute batches. A power cut within 5 minutes of stopping a run restored "ON + anchor", and the boot-restore guard then resumed the run you had stopped. Starting or stopping (and any re-anchor) now writes to flash within about 2 s.
+- **The dry-floor flag could go stale.** It was only evaluated after the frost, ceiling and mode guards, so while one of them held the Peltier, Chamber Status could keep showing "Dry Floor" after RH recovered, or miss a real dry floor.
+- **OLED page 3 drew an empty box during the ramp days.** The status text used `→`, which the OLED's Roboto font doesn't contain; ESPHome also logged a warning on every 5 s refresh.
+- **Dashboards gave the wrong advice about Cool Bias.** They said "~1.0 is healthy" and suggested adjusting gain or deadband when the bias is pinned. In fact the bias settles at about **2× the duty the Peltier needs**. A bias pinned at 3 means over capacity (normal on day 1 with wet material); pinned at 0 means the chamber is drying on its own. Gain and deadband change neither, as the simulation confirmed.
+- **Dashboards only flagged high humidity.** RH colors now alarm below the 55 % dry floor too, where over-drying a cure starts.
+- **Docs: the "Dew Point Out of Range" HA automation example referenced a non-existent entity** (`sensor.espcure_chamber_dew_point`). It is corrected to `sensor.espcure_dew_point`; copies of the old example never fired.
+- **Docs: the "10-Day Dry Complete" HA automation now fires only on auto-completion** (day counter ≥ 10), not on any program switch-off including a manual cancel.
+- **Docs corrections:**
+  - **Home page:** the default target is 63 °F / 17.2 °C (not 60 °F / 15.6 °C); there is no user-selectable VPD mode; the program steps every 24 h from start, not at midnight; the frost floor suspends the Peltier, not the PID.
+  - **Setup:** the OLED doesn't auto-cycle pages; the web-UI group list now matches the firmware; there is one program switch; the fans don't switch on at boot by themselves.
+  - **Display:** ESP32-C6 flash pins are GPIO24–30 (not 12–17); the TFT example's SCK moved off strapping pin GPIO4.
+  - **Hardware:**
+    - The SHT45 has no on-demand heater, so its Clear Sensor Condensation button only takes a fresh reading.
+    - **Fusing reworked.** The heater and the fan rail shared one 5 A fuse, already 90–100 % loaded before the heater's cold-start surge. If it blew, the fans died while the TECs, on their own branch, kept running with no hot-side airflow. They now have separate fuses (7.5 A heater, 2 A fans), and the buck converter input gets its own 1–2 A fuse.
+    - The main fuse is sized for its feed wire and the running load: 20 A on 12 AWG, or 25 A on 10 AWG if the measured total exceeds 16 A. Wire sizes cover both conductors of every run, and builders are told to measure the TEC and total current.
+    - A normally-closed thermal cutoff on each TEC heatsink is recommended (new BOM row; manual-reset preferred, since auto-reset contacts can weld closed), and the power diagram now notes that it doesn't draw the fuses.
+    - Wire gauges are now matched to the fuse ratings: 18 AWG is fine for the fan rail and signals, but not for the 15 A Peltier branch or the main feed.
+    - The 100 W PSU example was dropped, since it can't run both TECs and the heater.
+  - **Calibration:** the SHT31 heater pulse makes the sensor read warm and **dry** (RH down), not "temperature and RH up". The offset examples now keep the `timeout: 95s` safety line, so pasting them can't remove the dead-sensor protection.
+  - **Setup / TODO:** a sensor-fault bench test (unplug the sensor mid-run) is in the first-run checklist.
+  - **Cure programs:** the program needs a valid clock (HA or SNTP) to advance; it was described as "preferred but not required".
+  - **Setup / README / CLAUDE.md:** the Mushroom dashboard needs five HACS cards (Plotly Graph Card and card-mod were missing from the lists).
+  - **PID tuning:** the 17.2 °C default replaces stale 15.6 °C references; heat-only autotune needs the chamber to cool below the target on its own.
+  - **README:** the web UI is ESPHome's Lit-based app (not React); CI compiles both sensor variants on PRs that touch the firmware.
+- **Changelog:**
+  - The Deadband-rename entry (in the v1.6.1 notes below) wrongly claimed the HA entity ID was unchanged; corrected with a migration note.
+  - The v1.6.1 notes understated the "Day 11/10" window and misdescribed Cool Bias; corrected inline.
 - `docs/hardware.md` no longer refers to the hidden VPD loop.
 
 ## v1.6.1 — 2026-08-03
@@ -24,8 +90,8 @@ _Consolidated notes for firmware 1.4.0 → 1.6.1 — no intermediate release hea
 - **SNTP fallback time source.** The 10-Day Dry program no longer depends solely on HA time sync. Time resolution now uses HA time (preferred, when connected) or SNTP (internet NTP fallback). Day advancement runs every 60 s and self-heals missed ticks and multi-day outages.
 - **Allende self-tuning cooling loop** — the Peltier is now driven by a 20 s proportional+adaptive-bias controller instead of the old 30 s bang-bang loop. Continuous duty (0–100%) output with learned steady-state bias that adapts every 20 s, reducing manual tweaking and power waste. See `docs/cooling-loop.md` for tuning guidance.
 - **Cool Gain (Allende) number** — proportional gain entity (default 0.03125, range 0.0–0.2). Scales dew-point error to duty output. Increase if response is sluggish; decrease if oscillating.
-- **Cool Bias (Allende) diagnostic sensor** — read-only view of the live Allende integrator state (0.0–3.0). Should settle around 1.0 at steady state. Pinned at 0 or 3 may indicate gain or deadband needs adjustment.
-- **Reset Cool Bias button** — manually resets the Allende integrator to 1.0 (e.g. after a long frost event or hardware change).
+- **Cool Bias (Allende) diagnostic sensor** — read-only view of the live Allende integrator state (0.0–3.0). _(Corrected in v1.7.0: this entry originally said the bias "should settle around 1.0" and that a pinned bias meant gain or deadband needed adjusting. In fact it settles at about 2× the duty needed. Pinned at 3 means over capacity; pinned at 0 means the chamber is drying on its own; tuning changes neither.)_
+- **Reset Cool Bias button** — manually resets the Allende integrator to 1.0, e.g. after a hardware change. _(Corrected in v1.7.0: it is not needed after a frost event, because the bias is frozen while the frost guard holds.)_
 - **`docs/cooling-loop.md`** — new documentation page explaining the Allende loop, how to tune gain/deadband, and how to interpret bias diagnostics.
 - **Preferences flash write batching** — added `preferences.flash_write_interval: 5min` to batch NVS writes; the cool_bias integrator updates every 20 s, so unbatched writes would wear flash quickly. Batched 5-minute intervals are safe and wear-friendly.
 
@@ -39,7 +105,7 @@ _Consolidated notes for firmware 1.4.0 → 1.6.1 — no intermediate release hea
 
 ### Fixed
 - **Rebooting mid-cure no longer restarts the 10-Day Dry program from day 0.** ESPHome re-fires a template switch's `on_turn_on` automation when its saved ON state is restored at boot, so every reboot (power blip, OTA update) re-ran the program's fresh-start resets — wiping the day counter back to 0 and the setpoint back to the 15.6 °C ramp. The fresh-start resets are now guarded by the program-start epoch: a restored in-flight run (nonzero anchor) resumes untouched; only a genuine OFF→ON enable (anchor zeroed by `on_turn_off`) resets. Note: the one-time OTA from ≤ v1.5.0 to this version has no stored anchor, so a program running across that upgrade will restart once.
-- **Program status can no longer display "Day 11/10".** The 1-based day display (status sensor + OLED) is capped at 10 for the brief window after manually setting the day counter to 10.
+- **Program status can no longer display "Day 11/10".** The 1-based day display (status sensor + OLED) is capped at 10 while the day counter reads 10 before completion. _(Corrected in v1.7.0: in v1.6.1 a manual "day 10" took up to 24 h to complete, not "a brief window"; v1.7.0 completes it within 60 s.)_
 - **Cool Gain default now sits on its step grid.** Step changed 0.005 → 0.00625 so the 0.03125 (1/32) default no longer snaps to 0.030/0.035 on first adjustment.
 
 - **10-Day Dry program no longer silently stalls and over-dries when disconnected from HA at midnight.** The old midnight cron (now deleted) required HA connection to fire; if the device was offline at midnight, the day didn't advance and the chamber sat at the same dew-point setpoint (often a hold value like 11.1 °C) until the next HA reconnect — causing over-drying. The new epoch-anchored 60 s interval makes HA optional: day advancement works as long as *any* time source is valid (HA preferred, SNTP fallback).

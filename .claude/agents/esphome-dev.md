@@ -1,6 +1,6 @@
 ---
 name: esphome-dev
-model: claude-sonnet-4-6
+model: sonnet
 description: >
   ESPHome configuration specialist for EspCure. Use for all YAML edits:
   adding sensors or outputs, modifying automations, writing lambda C++,

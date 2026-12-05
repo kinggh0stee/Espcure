@@ -1,6 +1,6 @@
 ---
 name: senior-reviewer
-model: claude-opus-4-8
+model: opus
 description: >
   Senior code reviewer for EspCure. Invoke after any major change to
   espcure.yaml or docs before merging. Audits correctness, safety-rule
@@ -36,6 +36,7 @@ Invoke me after:
 - [ ] High-temp ceiling (`max_chamber_temp`) gives the heat-only PID an emergency downward path
 - [ ] Fan commanded ON in the same lambda as any nonzero Peltier `set_level()`; fan `RESTORE_DEFAULT_OFF`
 - [ ] `isnan()` guard present in every lambda that reads a sensor value
+- [ ] `timeout: 95s` filter still on `chamber_temp` and `chamber_rh` — ESPHome's SHT drivers publish nothing on a failed read, so without it a dead sensor freezes at its last value and none of the NaN guards above ever fire mid-run
 
 ### 3. Control logic integrity
 - [ ] PID `kp`, `ki`, `kd` changes are documented in `docs/pid-tuning.md`
@@ -57,7 +58,7 @@ Invoke me after:
 
 ### 6. ESPHome-specific gotchas
 - [ ] `framework: type: esp-idf` unchanged (ESP32-C6 is not Arduino-compatible)
-- [ ] Cure-program day advancement is epoch-anchored (60 s interval); time resolution prefers `ha_time` with `sntp_time` fallback — no midnight cron
+- [ ] Cure-program day advancement is epoch-anchored (60 s interval) against the system clock, which `ha_time` and `sntp_time` both set (either keeps it valid) — no midnight cron; completion always leaves the 11.1 °C cure hold
 - [ ] `restore_value: true` on all globals that must survive reboots
 - [ ] Dew-point formula uses Magnus approximation from SHT45 T + RH — not a direct sensor
 

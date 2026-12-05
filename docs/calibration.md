@@ -17,16 +17,17 @@ Example: Reference = 20.0 °C, ESPCure reading = 20.2 °C → offset = −0.2 °
 
 ### Apply the offset
 
-Edit `espcure.yaml` under the SHT45 sensor block:
+Edit `espcure.yaml` under the SHT45 sensor block. **Change only the `offset` value.** Keep the `timeout` line below it: it is a safety filter that makes a dead or disconnected sensor read "unknown" after 95 s, so everything fails safe instead of acting on a frozen reading.
 
 ```yaml
 sensor:
-  - platform: sht4x
+  - platform: ${sht_platform}
     temperature:
       id: chamber_temp
       name: "Chamber Temperature"
       filters:
         - offset: -0.2   # adjust to your measured value
+        - timeout: 95s   # SAFETY: keep -- a dead sensor must read NaN, not freeze
 ```
 
 Re-flash with `esphome run espcure.yaml` or adjust at runtime and reflash once confirmed.
@@ -49,7 +50,15 @@ The SHT45 factory RH accuracy is ±1.0 % (typical). For most installs no offset 
 2. Place the slurry and the SHT45 in a sealed container — do not let moisture contact the sensor directly.
 3. Let equilibrate for 2 hours at a stable room temperature.
 4. Compare ESPCure reading to the reference RH value.
-5. Apply `offset` in the humidity `filters` block the same way as temperature.
+5. Apply `offset` in the humidity `filters` block the same way as temperature. Change only the offset value and keep the `- timeout: 95s` safety line under it:
+
+   ```yaml
+       humidity:
+         id: chamber_rh
+         filters:
+           - offset: 1.0    # adjust to your measured value
+           - timeout: 95s   # SAFETY: keep
+   ```
 
 For most users, a 0–1.5 % offset is sufficient.
 
@@ -61,9 +70,14 @@ Both the SHT31 and SHT45 have a built-in resistive heater for evaporating conden
 
 If the humidity reading pegs near 100 % after a rapid temperature drop (condensation on the sensor face), press the **Clear Sensor Condensation** button in HA or the device web UI.
 
-The button works on whichever sensor is selected, via the `sht_heater_on`/`sht_heater_off` substitutions. On the **SHT31** (`sht3xd`) it pulses the real on-chip heater (`set_heater_enabled(true/false)`) for one measurement cycle, then takes a clean reading. The **SHT45** (`sht4x`) has **no on-demand heater API** — its heater is config-time only — so on the SHT45 the substitutions are no-ops (`";"`) and the button simply forces a fresh reading. (The firmware ships with the SHT45 active.)
+The button works on whichever sensor is selected, via the `sht_heater_on`/`sht_heater_off` substitutions:
 
-Avoid pressing the button repeatedly — the heater temporarily biases both temperature and RH upward, and the effect clears within one update cycle after it's disabled.
+- On the **SHT31** (`sht3xd`) it pulses the on-chip heater for about a second, then takes a fresh reading. It sends the sensor's heater enable/disable commands (`0x306D` / `0x3066`) directly, because ESPHome's `set_heater_enabled()` only takes effect at boot.
+- The **SHT45** (`sht4x`) has **no on-demand heater API**: its heater is config-time only. On the SHT45 the substitutions are no-ops (`";"`) and the button simply forces a fresh reading.
+
+The firmware ships with the SHT45 active.
+
+Avoid pressing the button repeatedly. On the SHT31 the heater briefly makes the sensor read warm and dry (temperature up, RH down) until the next update cycle. While that lasts, the cooling loop can briefly see a dry-floor trip.
 
 ---
 
