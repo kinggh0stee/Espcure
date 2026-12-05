@@ -1,6 +1,6 @@
 ---
 name: docs-writer
-model: claude-haiku-4-5-20251001
+model: haiku
 description: >
   Documentation writer for EspCure. Use to update README.md, docs/hardware.md,
   docs/setup.md, docs/calibration.md, docs/pid-tuning.md, and

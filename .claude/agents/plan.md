@@ -1,6 +1,6 @@
 ---
 name: plan
-model: claude-opus-4-8
+model: opus
 description: >
   Architecture and planning agent for EspCure. Use before any non-trivial
   change: new hardware components, control algorithm changes, wiring

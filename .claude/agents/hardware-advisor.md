@@ -1,6 +1,6 @@
 ---
 name: hardware-advisor
-model: claude-opus-4-8
+model: opus
 description: >
   Hardware and electronics expert for EspCure. Use when selecting components,
   verifying wiring, calculating current/power, evaluating new sensors or

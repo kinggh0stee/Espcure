@@ -1,6 +1,6 @@
 ---
 name: safety-reviewer
-model: claude-opus-4-8
+model: opus
 description: >
   Electrical and thermal safety reviewer for EspCure. Required sign-off
   before any change that touches wiring, output GPIOs, frost-protection

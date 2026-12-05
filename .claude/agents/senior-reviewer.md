@@ -1,6 +1,6 @@
 ---
 name: senior-reviewer
-model: claude-opus-4-8
+model: opus
 description: >
   Senior code reviewer for EspCure. Invoke after any major change to
   espcure.yaml or docs before merging. Audits correctness, safety-rule

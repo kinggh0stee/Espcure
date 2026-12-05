@@ -1,6 +1,6 @@
 ---
 name: ha-integration
-model: claude-haiku-4-5-20251001
+model: haiku
 description: >
   Home Assistant integration specialist for EspCure. Use to create Lovelace
   dashboard YAML, HA automations for alerts or cure-program scheduling,

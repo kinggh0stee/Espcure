@@ -1,6 +1,6 @@
 ---
 name: ci-checker
-model: claude-sonnet-4-6
+model: sonnet
 description: >
   CI validation agent for EspCure. Runs esphome config validation, checks
   secrets hygiene, verifies safety invariants in the diff, and reports a

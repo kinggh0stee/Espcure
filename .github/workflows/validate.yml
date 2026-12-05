@@ -15,6 +15,8 @@ on:
       - 'secrets.yaml.example'
       - 'requirements.txt'
       - '.github/workflows/validate.yml'
+  # Manual re-run from the Actions tab (e.g. after a toolchain cache expiry).
+  workflow_dispatch:
 
 jobs:
   validate:
@@ -23,10 +25,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
@@ -69,17 +71,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
 
       - name: Cache PlatformIO & ESPHome build
         # The ESP-IDF toolchain is large; cache it so only the first run is slow.
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.platformio
