@@ -47,7 +47,7 @@ substitutions:
   # Firmware version — single source of truth. Bump this on every release; it
   # feeds both esphome.project.version (boot log + HA device info) and the
   # "Firmware Version" diagnostic text sensor shown on the web UI.
-  fw_version: "1.6.1"
+  fw_version: "1.7.0"
 
   # Chamber sensor — SHT45 (sht4x) is ACTIVE. The sht4x platform has no
   # on-demand heater API, so the Clear Sensor Condensation button just takes a
@@ -132,7 +132,8 @@ esp32_improv:
 improv_serial:
 
 # Device-hosted web UI — browse to http://espcure.local
-# version: 3 provides a full React dashboard with dark mode toggle.
+# version: 3 serves ESPHome's single-page web app (built with Lit) with a dark
+# mode toggle.
 # local: true serves assets from flash (works without internet).
 web_server:
   port: 80
@@ -228,20 +229,68 @@ globals:
     restore_value: true
     initial_value: "0"
 
-  # Guards the dry10_day on_value re-anchor against the day-advance interval's own
-  # writes: the interval sets this true immediately before writing dry10_day, so the
-  # re-anchor only fires on genuine manual/external edits.
+  # Marks the day-advance interval's own writes to dry10_day: the interval sets
+  # this true immediately before writing, and dry10_day's on_value consumes it,
+  # so only genuine manual/external edits are treated as a manual day change.
+  # (Number writes always fire on_value, even for an unchanged value, so the
+  # flag cannot go stale.)
   - id: dry10_day_internal
     type: bool
     restore_value: false
     initial_value: "false"
 
+  # A manual "10-Day Program Day" edit waiting to be applied (-1 = none).
+  # dry10_day's on_value records it; the 60 s day interval re-anchors the
+  # schedule (day N = "N days since start") and applies that day's setpoint, or
+  # completes the program at 10, on its next valid-time tick. Lazy on purpose:
+  # an edit made before the clock is valid is applied once it is, not lost.
+  - id: dry10_manual_day
+    type: int
+    restore_value: false
+    initial_value: "-1"
+
+  # Tells the day interval to (re)apply the current day's setpoint and run the
+  # completion check even though the day number did not change -- set right
+  # after a manual edit re-anchors the schedule.
+  - id: dry10_apply_pending
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
   # Dry floor -- set when chamber RH drops below min_chamber_rh; forces the Peltier
-  # off (stop dehumidifying) until RH recovers. Mirrors frost_active.
+  # off (stop dehumidifying) until RH recovers. Mirrors frost_active. Evaluated
+  # at the top of every 20 s tick so the flag (and Chamber Status) stays truthful
+  # even while an earlier guard owns the Peltier.
   - id: dry_floor_active
     type: bool
     restore_value: false
     initial_value: "false"
+
+  # The high-temp safety ceiling is forcing the Peltier on this tick (Chamber
+  # Status shows "Over-Temp" instead of plain "Cooling").
+  - id: overtemp_active
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+  # Effective dew-point target the 20 s loop is chasing: the Dew Point Setpoint,
+  # raised when the chamber is warm so the loop never dries below
+  # (Min Chamber RH + 3 %). Mirrored for the Dew Point Target / Dew Point Error
+  # sensors and the OLED. NAN until the first 20 s tick.
+  - id: dp_target
+    type: float
+    restore_value: false
+    initial_value: "NAN"
+
+  # ~2 h moving average of chamber temperature, updated every 20 s tick and
+  # seeded from the first valid reading after boot. The soft floor uses this, not
+  # the live reading: the Peltier itself cools the chamber, so a target taken
+  # from the live temperature would drop the moment the Peltier ran and push it
+  # harder (positive feedback -> long full-on/full-off swings in simulation).
+  - id: chamber_t_slow
+    type: float
+    restore_value: false
+    initial_value: "NAN"
 
 # ─── Sensors ──────────────────────────────────────────────────────────────────
 
@@ -301,8 +350,26 @@ sensor:
       sorting_group_id: grp_humidity
       sorting_weight: 2
 
-  # Vapor Pressure Deficit — still computed (the OLED shows it), but VPD mode is
-  # hidden from the UI, so this is internal: true (not on the web page or in HA).
+  # Effective dew-point target the cooling loop is chasing (mirrors dp_target).
+  # Equals the Dew Point Setpoint in normal operation; reads higher when the
+  # chamber is warm enough that the setpoint would dry below (Min Chamber RH + 3 %)
+  # -- the temperature-aware humidity floor is holding the chamber up.
+  - platform: template
+    id: dew_point_target
+    name: "Dew Point Target"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: "mdi:target-variant"
+    lambda: 'return id(dp_target);'
+    update_interval: 30s
+    web_server:
+      sorting_group_id: grp_humidity
+      sorting_weight: 2.5
+
+  # Vapor Pressure Deficit — still computed so VPD mode stays a one-line revert,
+  # but nothing displays it: internal: true (not on the web page, OLED or in HA).
   - platform: template
     id: vpd
     name: "Vapor Pressure Deficit"
@@ -318,7 +385,8 @@ sensor:
       return svp * (1.0f - rh / 100.0f);
     update_interval: 30s
 
-  # Dew-point error vs setpoint (positive = too humid; NaN when in VPD mode)
+  # Dew-point error the cooling loop acts on: dew point minus the effective
+  # Dew Point Target (positive = too humid; NaN when dew-point mode is off).
   - platform: template
     id: dew_point_error
     name: "Dew Point Error"
@@ -329,8 +397,8 @@ sensor:
     entity_category: diagnostic
     lambda: |-
       if (!id(use_dew_point_control).state) return NAN;
-      if (isnan(id(dew_point).state)) return NAN;
-      return id(dew_point).state - id(dew_point_setpoint).state;
+      if (isnan(id(dew_point).state) || isnan(id(dp_target))) return NAN;
+      return id(dew_point).state - id(dp_target);
     update_interval: 30s
     web_server:
       sorting_group_id: grp_diag
@@ -386,9 +454,12 @@ sensor:
       sorting_group_id: grp_diag
       sorting_weight: 4
 
-  # Allende adaptive bias — diagnostic view of the integrator state. Useful for
-  # confirming the loop is learning; a value pinned at 0 or 3 may indicate the
-  # deadband is too wide or the gain too small. Reset via "Reset Cool Bias" button.
+  # Allende adaptive bias — diagnostic view of the integrator. It settles at
+  # roughly 2x the Peltier duty needed to hold the target (bias 1.0 = ~50 %).
+  # Pinned at 3 = the moisture load exceeds the Peltier's capacity (normal for
+  # the first day of a run with wet material; otherwise check the door seal and
+  # hot-side fan). Pinned at 0 = the chamber is drying on its own with the
+  # Peltier already off. Changing Cool Gain fixes neither (simulation-verified).
   - platform: template
     id: cool_bias_sensor
     name: "Cool Bias (Allende)"
@@ -463,9 +534,10 @@ switch:
       sorting_weight: 10
 
   # Status LED enable — gates the 2 s status-LED loop. When ON (default), the
-  # WS2812 automatically reflects the cooling/heating/idle/frost state. When
-  # OFF, the loop turns the LED off and stops driving it (e.g. to kill the
-  # glow in a dark room). Fan control is unaffected — it always runs.
+  # WS2812 shows cure progress (purple idle, blue→green by program day, green
+  # cured, white blink on frost — see paint_status_led). When OFF, the loop
+  # turns the LED off and stops driving it (e.g. to kill the glow in a dark
+  # room). Fan control is unaffected — it always runs.
   - platform: template
     id: status_led_enable
     name: "Status LED Enable"
@@ -512,8 +584,14 @@ switch:
           // silently restarts the program at day 0 / 15.6 C.
           if (id(dry10_start_epoch) != 0) return;
           id(cure_complete) = false;              // starting fresh -- clear "cured"
+          id(dry10_manual_day) = -1;              // drop any stale manual day edit
+          id(dry10_apply_pending) = false;
+          // Reset the day counter. The switch's own state is not published until
+          // this automation returns, so dry10_day's on_value sees the program as
+          // still OFF and ignores this write; the 60 s day interval anchors the
+          // start epoch on its next valid-time tick.
           auto dc = id(dry10_day).make_call();
-          dc.set_value(0);                        // reset day counter (on_value anchors the epoch)
+          dc.set_value(0);
           dc.perform();
           auto sp = id(dew_point_setpoint).make_call();
           sp.set_value(15.6f);                    // start of the 2-day ramp
@@ -522,8 +600,16 @@ switch:
           cc.set_target_temperature(17.2f);       // 17.2 C (63 F)
           cc.perform();
           id(use_dew_point_control).turn_on();
+          id(flush_prefs).execute();              // persist "program ON" now, not in 5 min
     on_turn_off:
-      - lambda: id(dry10_start_epoch) = 0;
+      - lambda: |-
+          id(dry10_start_epoch) = 0;
+          id(dry10_manual_day) = -1;
+          id(dry10_apply_pending) = false;
+          // Persist "OFF + no anchor" now: if power were cut inside the 5 min
+          // flash-write window, the old "ON + anchor" would be restored and the
+          // boot-restore guard above would resume the run you stopped.
+          id(flush_prefs).execute();
 
   # Humidity control mode — Dew Point (default).
   # The active mode drives the Peltier (cold-plate condensation), not a relay.
@@ -595,7 +681,9 @@ number:
       sorting_weight: 3
 
   # ── Frost floor ──────────────────────────────────────────────────────────────
-  # PID suspends if chamber air drops below this — software-only, no cold-plate sensor
+  # The PELTIER is suspended if chamber air drops below this (resumes at
+  # floor + 2 °C); the heat-only PID keeps running to aid recovery.
+  # Software-only — chamber air is the proxy, there is no cold-plate sensor.
   - platform: template
     id: min_chamber_temp
     name: "Min Chamber Temperature (Frost Floor)"
@@ -633,10 +721,15 @@ number:
       sorting_weight: 2
 
   # ── Dry floor (minimum humidity) ─────────────────────────────────────────────
-  # Symmetric with the frost floor. If chamber RH drops below this, the Peltier is
-  # forced OFF (stop dehumidifying) until RH recovers (+3 % hysteresis). Default
-  # 55 % never trips in normal operation (chamber runs ~65-75 %); a safety net
-  # against over-drying. Max capped at 60 % so it can't chatter against normal RH.
+  # Two layers, one knob:
+  #  - Soft (temperature-aware): the 20 s loop raises its dew-point target so it
+  #    never dries the chamber below floor + 3 % RH. Needed because the program's
+  #    dew-point targets assume a ~17 °C chamber: the 11.1 °C cure hold is 67 % RH
+  #    at 17.2 °C but only 56.5 % at 20 °C, and EspCure cannot actively cool.
+  #  - Hard (backstop): below the floor itself the Peltier is forced OFF until
+  #    RH recovers above floor + 3 % (also covers drying the Peltier didn't cause).
+  # Default 55 % (soft floor 58 %). Max capped at 60 % (soft floor 63 %) so the
+  # floor stays below the program's own cure-hold RH at its 17.2 °C design point.
   - platform: template
     id: min_chamber_rh
     name: "Min Chamber RH (Dry Floor)"
@@ -671,14 +764,15 @@ number:
     on_value:
       - script.execute: paint_status_led   # repaint the cure-progress color
       - lambda: |-
-          // Ignore the day-advance interval's own writes; re-anchor only on
-          // genuine manual/external edits so a hand-set day sticks (epoch is authority).
+          // The day interval's own writes are flagged first -- ignore those.
+          // Anything else is a manual/external edit: hand it to the day interval,
+          // which re-anchors the schedule (day N = "N days since start") and
+          // applies that day's setpoint -- or completes the program at day 10 --
+          // on its next valid-time tick (<= 60 s). Ignored while the program is
+          // off (incl. the boot-time restore, which runs before the switch is up).
           if (id(dry10_day_internal)) { id(dry10_day_internal) = false; return; }
           if (!id(dry10_program_active).state) return;
-          auto t = id(ha_time).now();
-          if (!t.is_valid()) t = id(sntp_time).now();
-          if (t.is_valid())
-            id(dry10_start_epoch) = (uint32_t)t.timestamp - (uint32_t)((int)x * 86400);
+          id(dry10_manual_day) = (int)x;
 
   # ── Live PID tuning ──────────────────────────────────────────────────────────
   # Changing any coefficient immediately applies via set_control_parameters.
@@ -830,10 +924,12 @@ climate:
       kd_multiplier: 0.0
 
 # ─── Time ─────────────────────────────────────────────────────────────────────
-# Primary: Home Assistant (preferred when connected, matches HA local timezone).
-# Fallback: SNTP (keeps cure-program day advancement alive during HA/API outages).
-# The midnight cron has been removed -- day advancement is handled by the epoch-
-# anchored 60 s interval below, which self-heals missed ticks and multi-day gaps.
+# Two sources for one clock: both platforms set the same ESP32 system clock
+# (whichever synced last wins), so the clock stays valid whether Home Assistant
+# or the internet NTP pool is reachable. Day math only uses the UTC epoch, so a
+# timezone difference between the two sources does not matter.
+# There is no midnight cron -- day advancement is handled by the epoch-anchored
+# 60 s interval below, which self-heals missed ticks and multi-day gaps.
 
 time:
   - platform: homeassistant
@@ -850,6 +946,18 @@ time:
 # off when the enable switch is OFF.
 
 script:
+  # Write pending restored values to flash now (program on/off, start anchor).
+  # Restored values are normally batched every 5 min (preferences above); a power
+  # cut inside that window after a program toggle would restore stale state. The
+  # 2 s delay lets restoring globals (polled every 1 s) queue their new values
+  # first; mode: restart coalesces bursts into one write. Toggles are rare, so
+  # the flash-wear cost is negligible.
+  - id: flush_prefs
+    mode: restart
+    then:
+      - delay: 2s
+      - lambda: global_preferences->sync();
+
   - id: paint_status_led
     then:
       - lambda: |-
@@ -906,13 +1014,58 @@ script:
 
 interval:
   # Allende self-tuning cooling loop (20 s) — drives the PELTIER (cold-plate
-  # condensation). Priority: frost guard → high-temp ceiling → dew-point mode → off.
+  # condensation). Each tick first refreshes two pieces of state that never touch
+  # the Peltier -- the dry-floor flag and the effective dew-point target -- then
+  # runs the priority chain: frost guard → high-temp ceiling → dew-point mode
+  # gate → sensor fault → dry floor → Allende math (chasing the target).
   # VPD control is internal/hidden (dead branch removed here; VPD entities remain
   # in the file untouched for a one-line revert per the existing project convention).
   - interval: 20s
     then:
       - lambda: |-
           const float PELTIER_ON_EPS = 0.01f;
+          const float DRY_FLOOR_RECOVER = 3.0f;   // %RH: hard-floor release band = soft-floor margin
+          const float t  = id(chamber_temp).state;
+          const float rh = id(chamber_rh).state;
+
+          // Dry-floor hysteresis -- evaluated every tick, before any guard can
+          // return, so the flag and Chamber Status stay truthful even while an
+          // earlier guard owns the Peltier. Acted on at step 5.
+          if (!isnan(rh)) {
+            const float rh_floor = id(min_chamber_rh).state;
+            if (!id(dry_floor_active) && rh < rh_floor) {
+              id(dry_floor_active) = true;
+              ESP_LOGW("espcure", "Dry floor reached (%.0f%% < %.0f%%) -- Peltier suspended", rh, rh_floor);
+            } else if (id(dry_floor_active) && rh > rh_floor + DRY_FLOOR_RECOVER) {
+              id(dry_floor_active) = false;
+              ESP_LOGI("espcure", "Chamber RH recovered (%.0f%%) -- Peltier may resume", rh);
+            }
+          }
+
+          // ~2 h moving average of chamber temperature (20 s / 7200 s per tick).
+          if (!isnan(t)) {
+            if (isnan(id(chamber_t_slow))) id(chamber_t_slow) = t;
+            else id(chamber_t_slow) += (t - id(chamber_t_slow)) * (20.0f / 7200.0f);
+          }
+
+          // Effective dew-point target (soft floor) = the setpoint, raised to the
+          // dew point that gives (floor + 3 %) RH at the averaged chamber
+          // temperature whenever that is higher. The program's dew-point targets
+          // assume a ~17 C chamber; EspCure cannot actively cool, so a warmer
+          // chamber turns the same dew point into drier air (cure hold 11.1 C DP:
+          // 67 % RH at 17.2 C, 56.5 % at 20 C). The average (not the live
+          // reading) keeps the Peltier's own cooling from feeding back into its
+          // target. Same Magnus constants as the dew_point sensor.
+          float target = id(dew_point_setpoint).state;
+          const float ts = id(chamber_t_slow);
+          if (!isnan(ts)) {
+            const float rh_soft = id(min_chamber_rh).state + DRY_FLOOR_RECOVER;
+            const float g = log(rh_soft / 100.0f) + (17.625f * ts) / (243.04f + ts);
+            const float dp_floor = 243.04f * g / (17.625f - g);
+            if (dp_floor > target) target = dp_floor;
+          }
+          id(dp_target) = target;
+          id(overtemp_active) = false;
 
           // 1) Frost guard — hard override; never cool below the floor. Bias frozen.
           if (id(frost_active)) {
@@ -922,9 +1075,9 @@ interval:
             return;
           }
           // 2) High-temp safety ceiling — heat-only PID can't cool, so force full.
-          //    Fan ON in the same pass (hot-side airflow).
-          if (!isnan(id(chamber_temp).state) &&
-              id(chamber_temp).state > id(max_chamber_temp).state) {
+          //    Fan ON in the same pass (hot-side airflow). Beats the dry floor.
+          if (!isnan(t) && t > id(max_chamber_temp).state) {
+            id(overtemp_active) = true;
             id(peltier_cooling) = true;
             id(peltier_duty) = 1.0f;
             id(fan_relay).turn_on();
@@ -945,22 +1098,11 @@ interval:
             id(peltier_output).set_level(0.0f);
             return;
           }
-          // 5) Dry floor -- stop condensing if chamber RH has fallen to the floor.
-          //    Hysteresis: trip below min_chamber_rh, release above min + 3 %.
-          //    Bias frozen (we return before the integrator). RH is valid here --
-          //    dew_point is derived from RH, so a NaN RH was caught at step 4.
-          {
-            const float DRY_FLOOR_RECOVER = 3.0f;   // %RH release band
-            float rh       = id(chamber_rh).state;
-            float rh_floor = id(min_chamber_rh).state;
-            if (!id(dry_floor_active) && rh < rh_floor) {
-              id(dry_floor_active) = true;
-              ESP_LOGW("espcure", "Dry floor reached (%.0f%% < %.0f%%) -- Peltier suspended", rh, rh_floor);
-            } else if (id(dry_floor_active) && rh > rh_floor + DRY_FLOOR_RECOVER) {
-              id(dry_floor_active) = false;
-              ESP_LOGI("espcure", "Chamber RH recovered (%.0f%%) -- Peltier may resume", rh);
-            }
-          }
+          // 5) Dry floor (hard backstop) -- RH is already below the floor, so stop
+          //    condensing until it recovers above floor + 3 % (hysteresis evaluated
+          //    at the top of this tick). Bias frozen (we return before the
+          //    integrator). With the soft floor above, the Peltier should rarely be
+          //    the cause; this also covers drying from leaks or dry room air.
           if (id(dry_floor_active)) {
             id(peltier_cooling) = false;
             id(peltier_duty) = 0.0f;
@@ -968,8 +1110,8 @@ interval:
             return;
           }
 
-          // ---- Allende (self-tuning) ----
-          float error = id(dew_point).state - id(dew_point_setpoint).state; // + = too humid
+          // ---- Allende (self-tuning), chasing the effective target ----
+          float error = id(dew_point).state - target;       // + = too humid
           float db    = id(dew_point_hysteresis).state;   // +/- deadband (repurposed)
           float gain  = id(allende_cool_gain).state;
           float bias  = id(cool_bias);
@@ -989,11 +1131,14 @@ interval:
           // bias decay (the 0.5 baseline would otherwise keep the TEC running).
           if (error < -db) out = 0.0f;
 
-          if (out < 0.0f) out = 0.0f;
+          // Never command a sub-1 % duty: it would run the TEC below the fan
+          // threshold. Clamping it to 0 makes the fan invariant exact -- every
+          // nonzero duty below has the fan commanded ON in this same pass.
+          if (out < PELTIER_ON_EPS) out = 0.0f;
           if (out > 1.0f) out = 1.0f;
 
           id(peltier_duty) = out;
-          bool cooling = out > PELTIER_ON_EPS;
+          bool cooling = out > 0.0f;
           id(peltier_cooling) = cooling;
           if (cooling) id(fan_relay).turn_on();   // fan invariant: airflow whenever TEC runs
           id(peltier_output).set_level(out);
@@ -1023,23 +1168,36 @@ interval:
 
   # 10-Day Dry -- epoch-anchored day advancement (60 s). Replaces the deleted
   # midnight cron. Self-heals missed ticks and multi-day gaps: elapsed days are
-  # computed from the restored program-start epoch against whichever time source
-  # is valid. Writes dew_point_setpoint for the current day; the dry floor (20 s
-  # loop) may still hold the Peltier off -- the SETPOINT advances regardless.
+  # computed from the restored program-start epoch against the system clock.
+  # Single writer of the program's dew_point_setpoint and of dry10_day (manual
+  # day edits are handed over via dry10_manual_day). The dry floor (20 s loop)
+  # may still hold the Peltier off -- the SETPOINT advances regardless.
   - interval: 60s
     then:
       - lambda: |-
           if (!id(dry10_program_active).state) return;
 
-          // Resolve a valid time: prefer HA, fall back to SNTP.
+          // Valid clock? ha_time and sntp_time read the same system clock, so
+          // checking both just covers either platform's validity bookkeeping.
           auto t = id(ha_time).now();
           if (!t.is_valid()) t = id(sntp_time).now();
           if (!t.is_valid()) return;                 // no time yet -- retry next tick
           uint32_t now_ts = (uint32_t) t.timestamp;
 
+          // Manual day edit (recorded by dry10_day's on_value): re-anchor so day N
+          // means "N days since start", then force the apply/complete step below
+          // even though the day number already reads N.
+          if (id(dry10_manual_day) >= 0) {
+            id(dry10_start_epoch) = now_ts - (uint32_t) id(dry10_manual_day) * 86400u;
+            id(dry10_manual_day) = -1;
+            id(dry10_apply_pending) = true;
+            id(flush_prefs).execute();
+          }
+
           // Anchor on the first valid tick after the program was enabled.
           if (id(dry10_start_epoch) == 0) {
             id(dry10_start_epoch) = now_ts;          // day 0 (15.6 C) already applied on start
+            id(flush_prefs).execute();
             return;
           }
 
@@ -1048,12 +1206,16 @@ interval:
           // and falsely complete the program. Re-anchor and wait instead.
           if (now_ts < id(dry10_start_epoch)) {
             id(dry10_start_epoch) = now_ts;
+            id(flush_prefs).execute();
             return;
           }
           int elapsed = (int)((now_ts - id(dry10_start_epoch)) / 86400);
-          if (elapsed == (int)id(dry10_day).state) return;   // no day change
+          bool day_changed = elapsed != (int) id(dry10_day).state;
+          if (!day_changed && !id(dry10_apply_pending)) return;   // nothing to do
+          id(dry10_apply_pending) = false;
 
-          // Program complete (also covers a multi-day catch-up jump past day 10).
+          // Program complete -- checked first, so a multi-day catch-up past day 10
+          // or a manual "day 10" finishes now instead of a day later.
           if (elapsed >= 10) {
             id(dry10_day_internal) = true;
             auto dc = id(dry10_day).make_call(); dc.set_value(10.0f); dc.perform();
@@ -1064,8 +1226,10 @@ interval:
           }
 
           // Advance directly to the current day (jumps intermediate days on catch-up).
-          id(dry10_day_internal) = true;
-          auto dc = id(dry10_day).make_call(); dc.set_value((float)elapsed); dc.perform();
+          if (day_changed) {
+            id(dry10_day_internal) = true;
+            auto dc = id(dry10_day).make_call(); dc.set_value((float)elapsed); dc.perform();
+          }
 
           float dp;
           if      (elapsed == 0) dp = 15.6f;   // ramp origin
@@ -1148,9 +1312,11 @@ button:
           ESP_LOGI("espcure", "Clear Sensor Condensation: taking a fresh reading");
       - component.update: sht45
 
-  # Manually resets the Allende bias integrator to 1.0 (centred).
-  # Use this if the bias has drifted to an extreme (0 or 3) — for example after a
-  # long frost event or if the chamber setup changes significantly.
+  # Manually resets the Allende bias integrator to 1.0 (centred, ~50 % duty).
+  # Rarely needed: the bias re-learns on its own at 0.01 per 20 s tick. Useful
+  # after a hardware change (new TECs, fans, door seal) or moving the chamber,
+  # when the learned duty no longer applies. Not needed after a frost event —
+  # the bias is frozen while any guard (frost, ceiling, dry floor) holds.
   - platform: template
     name: "Reset Cool Bias"
     icon: "mdi:restart"
@@ -1229,6 +1395,7 @@ text_sensor:
     icon: "mdi:information-outline"
     lambda: |-
       if (id(frost_active)) return std::string("Frost Guard");
+      if (id(overtemp_active)) return std::string("Over-Temp");   // ceiling forcing the Peltier on
       if (id(dry_floor_active)) return std::string("Dry Floor");
       if (id(peltier_cooling)) return std::string("Cooling");
       if (id(temp_pid).action == esphome::climate::CLIMATE_ACTION_HEATING) return std::string("Heating");
@@ -1271,11 +1438,13 @@ text_sensor:
       char buf[56];
       int day = (int)id(dry10_day).state;
       const char *phase;
-      if (day <= 1)      phase = "Ramp\xe2\x86\x92""12.2\xc2\xb0""C";
+      // No arrow glyph: OLED page 3 prints this string and Roboto has no U+2192
+      // (ESPHome would draw an empty box and log a warning every refresh).
+      if (day <= 1)      phase = "Ramp to 12.2\xc2\xb0""C";
       else if (day <= 5) phase = "Dry 12.2\xc2\xb0""C";
       else               phase = "Cure 11.1\xc2\xb0""C";
       int shown = day + 1;                 // display is 1-based
-      if (shown > 10) shown = 10;          // cap: manual day=10 edit would show 11/10
+      if (shown > 10) shown = 10;          // cap: day 10 is shown for <= one 60 s tick before completion
       snprintf(buf, sizeof(buf), "Day %d/10 \xe2\x80\x94 %s", shown, phase);
       return std::string(buf);
     update_interval: 30s
@@ -1321,9 +1490,14 @@ display:
           // Row 1: Temp (large, left) + RH (large, right)
           it.printf(0,  0, id(font_l), "%.1f\xc2\xb0""C", id(chamber_temp).state);
           it.printf(68, 0, id(font_l), "%.0f%%", id(chamber_rh).state);
-          // Row 2: Dew point actual (left) + DP setpoint (right)
+          // Row 2: Dew point actual (left) + effective DP target (right). A '*'
+          // marks the temperature-aware humidity floor raising the target above
+          // the Dew Point Setpoint (warm chamber).
           it.printf(0,  24, id(font_s), "DP %.1f\xc2\xb0""C", id(dew_point).state);
-          it.printf(68, 24, id(font_s), "SP %.1f\xc2\xb0""C", id(dew_point_setpoint).state);
+          float sp_shown = id(dp_target);
+          if (isnan(sp_shown)) sp_shown = id(dew_point_setpoint).state;
+          bool raised = sp_shown > id(dew_point_setpoint).state + 0.05f;
+          it.printf(68, 24, id(font_s), "SP %.1f\xc2\xb0""C%s", sp_shown, raised ? "*" : "");
           // Row 3: DP error (left) + chamber status (right)
           if (!isnan(id(dew_point_error).state)) {
             it.printf(0, 35, id(font_s), "Err %+.1f\xc2\xb0""C", id(dew_point_error).state);
