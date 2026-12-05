@@ -318,7 +318,7 @@ sensor:
         # disconnected sensor would FREEZE at its last value and every guard
         # (frost, ceiling, dry floor, heater PID) would act on stale data. The
         # timeout turns it into NaN 95 s after the last good reading (three
-        # missed 30 s reads + margin): the Peltier goes off (dew point NaN), the
+        # missed 30 s reads + margin): the Peltier goes off (step 4 sees NaN), the
         # PID drives the heater to 0, and Chamber Status shows "Sensor Fault".
         # Do not remove.
         - timeout: 95s
@@ -1542,10 +1542,11 @@ display:
       - id: page_main
         lambda: |-
           if (isnan(id(chamber_temp).state)) {
-            // First minute after boot: no reading yet. Later: the 95 s sensor
+            // First minute after boot (64-bit uptime, so no 49.7-day wrap): no
+            // reading yet. Later: the 95 s sensor
             // timeout fired -- a dead/disconnected sensor (Chamber Status:
             // "Sensor Fault"; Peltier and heater are off).
-            it.printf(0, 24, id(font_m), millis() < 60000 ? "Sensor init..." : "SENSOR FAULT");
+            it.printf(0, 24, id(font_m), millis_64() < 60000 ? "Sensor init..." : "SENSOR FAULT");
             return;
           }
           // Row 1: Temp (large, left) + RH (large, right)

@@ -29,7 +29,7 @@ All notable changes to EspCure are documented here.
 - **The 2-hour temperature average is dropped after 30 minutes without a valid reading** and re-seeded from the next one, so a long sensor fault can't leave the soft floor working from an hours-old temperature. The 30 minutes run from when the sensor's reading turns invalid, 95 s after it stops answering (see the frozen-sensor fix below).
 - **The cooling loop's sensor-fault step also checks the raw temperature and humidity**, not just the dew point, which refreshes only every 30 s. The Peltier now stops on the first 20 s tick after the 95 s sensor timeout fires.
 - **OLED page 1 shows `SENSOR FAULT`** when the chamber sensor stops answering mid-run. It shows `Sensor init...` only in the first minute after boot.
-- **Mushroom dashboard tiles show "—"** (grey icon) for an unknown temperature, humidity, dew point or dew point error, instead of a misleading "0.0 °C" during a sensor fault or while the device is offline.
+- **Mushroom dashboard tiles show "—"** for an unknown temperature, humidity, dew point or dew point error, with grey temperature, humidity and dew-point-error icons. Before, they showed a misleading "0.0 °C" during a sensor fault or while the device was offline.
 - **SHT31: Clear Sensor Condensation sends heater-off a second time**, 200 ms after the final reading. A command that lands while the sensor is mid-measurement is rejected, and a lost "off" would leave the heater on until reboot.
 - **Dew Point Error** is now measured against the Dew Point Target (what the loop acts on) instead of the raw setpoint. The two are identical unless the soft floor is active.
 - **The dry-floor flag is evaluated on every 20 s tick**, ahead of the frost, ceiling and mode guards, so the flag and Chamber Status stay accurate while another guard owns the Peltier.
@@ -67,7 +67,7 @@ All notable changes to EspCure are documented here.
     - The SHT45 has no on-demand heater, so its Clear Sensor Condensation button only takes a fresh reading.
     - **Fusing reworked.** The heater and the fan rail shared one 5 A fuse, already 90–100 % loaded before the heater's cold-start surge. If it blew, the fans died while the TECs, on their own branch, kept running with no hot-side airflow. They now have separate fuses (7.5 A heater, 2 A fans), and the buck converter input gets its own 1–2 A fuse.
     - The main fuse is sized for its feed wire and the running load: 20 A on 12 AWG, or 25 A on 10 AWG if the measured total exceeds 16 A. Wire sizes cover both conductors of every run, and builders are told to measure the TEC and total current.
-    - A normally-closed thermal cutoff on each TEC heatsink is recommended (new BOM row), and the power diagram now notes that it doesn't draw the fuses.
+    - A normally-closed thermal cutoff on each TEC heatsink is recommended (new BOM row; manual-reset preferred, since auto-reset contacts can weld closed), and the power diagram now notes that it doesn't draw the fuses.
     - Wire gauges are now matched to the fuse ratings: 18 AWG is fine for the fan rail and signals, but not for the 15 A Peltier branch or the main feed.
     - The 100 W PSU example was dropped, since it can't run both TECs and the heater.
   - **Calibration:** the SHT31 heater pulse makes the sensor read warm and **dry** (RH down), not "temperature and RH up". The offset examples now keep the `timeout: 95s` safety line, so pasting them can't remove the dead-sensor protection.

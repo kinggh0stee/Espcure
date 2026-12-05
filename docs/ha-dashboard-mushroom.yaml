@@ -258,9 +258,9 @@ views:
               v in ['unknown', 'unavailable'] else (v | float(0) | round(1)) ~ ' °C vs target' }}
             icon: mdi:plus-minus-variant
             icon_color: >-
-              {% set e = states('sensor.espcure_dew_point_error') | float(0)
-              %}{% if e > 0.3 %}orange{% elif e < -0.3 %}blue{% else %}green{%
-              endif %}
+              {% set e = states('sensor.espcure_dew_point_error') | float(-99)
+              %}{% if e == -99 %}grey{% elif e > 0.3 %}orange{% elif e < -0.3
+              %}blue{% else %}green{% endif %}
 
       # ── Temperature (PID) ───────────────────────────────────────────────
       - type: grid

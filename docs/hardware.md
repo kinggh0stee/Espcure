@@ -202,7 +202,7 @@ Fuse every branch on the 12 V **positive** side with automotive blade fuses: an 
 | GPIO → SSR inputs, I²C, buck → ESP32 | signal | — | 22–18 AWG |
 
 - **The heater and the fans must be on separate fuses.** On one shared fuse, the PTC's cold-start surge could blow it and take the fans down while the TECs (on their own branch) keep running with no hot-side airflow. The firmware has no way to see a dead fan.
-- **Main fuse:** size it for the main feed wire and the combined running load (~15–17 A), not by adding up the branch fuses. 20 A on 12 AWG fits; use the PSU's own rating instead if that is lower. Measure the total current with the TECs and the heater both running: above 16 A, the 20 A fuse would sit over 80 % loaded, so use a 25 A main fuse on 10 AWG instead, in an inline holder rated for 10 AWG wire and 25 A, as long as that doesn't exceed the PSU's rating.
+- **Main fuse:** size it for the main feed wire and the combined running load (~15–17 A), not by adding up the branch fuses. 20 A on 12 AWG fits; use the PSU's own rating instead if that is lower. Measure the total current with the TECs and the heater both running: above 16 A, the 20 A fuse would sit over 80 % loaded, so use a 25 A main fuse on 10 AWG instead, in an inline holder rated for 10 AWG wire and 25 A, as long as that doesn't exceed the PSU's rating. The negative common-return junction must take 10 AWG at 25 A too. The common Wago 221-41x lever nuts take at most 12 AWG and are rated 20 A, so use a 221-6xx or a bus bar there.
 - **TEC current isn't fixed by this design.** Measure the Peltier branch current at a cold start; the 15 A fuse should be at least 125 % of it. Two TEC1-12706-class modules (about 5–6 A each at 12 V) fit. Higher-current modules need a bigger fuse, heavier wire and a bigger PSU.
 - **PSU:** the 300 W / 25 A supply in the BOM covers both TECs, the heater and the fans together. A ~100 W supply (about 8 A) cannot.
 
@@ -215,4 +215,4 @@ Choose the reset type deliberately:
 - **Auto-reset** parts close again as the heatsink cools. With a dead fan, that TEC then cycles on and off. This is safe, but the chamber cools only intermittently.
 - **Manual-reset** parts stay open until you press their button, so a fan failure can't go unnoticed.
 
-Prefer **manual-reset** for unattended runs. An auto-reset part breaks the full TEC current every time it cycles, so its contacts wear through a 10-day cure with a dead fan.
+Prefer **manual-reset** for unattended runs. An auto-reset part breaks the full TEC DC current every time it cycles. Over a 10-day cure with a dead fan its contacts wear, and they can **weld closed**, which silently removes the protection.
