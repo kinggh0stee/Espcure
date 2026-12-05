@@ -314,6 +314,14 @@ sensor:
       icon: "mdi:thermometer"
       filters:
         - offset: 0.0        # calibrate after install (see docs/calibration.md)
+        # SAFETY: the SHT drivers publish nothing on a failed read, so a dead or
+        # disconnected sensor would FREEZE at its last value and every guard
+        # (frost, ceiling, dry floor, heater PID) would act on stale data. The
+        # timeout turns it into NaN 95 s after the last good reading (three
+        # missed 30 s reads + margin): the Peltier goes off (dew point NaN), the
+        # PID drives the heater to 0, and Chamber Status shows "Sensor Fault".
+        # Do not remove.
+        - timeout: 95s
       web_server:
         sorting_group_id: grp_climate
         sorting_weight: 1
@@ -325,6 +333,7 @@ sensor:
       icon: "mdi:water-percent"
       filters:
         - offset: 0.0
+        - timeout: 95s       # SAFETY: dead sensor -> NaN, not a frozen value (see temperature)
       web_server:
         sorting_group_id: grp_humidity
         sorting_weight: 1
@@ -902,9 +911,11 @@ climate:
     icon: "mdi:thermometer"
     default_target_temperature: 17.2    # 17.2 °C (63 °F) — matches validated program default
     heat_output: heater_output
-    # Cap the target below the default 27 °C safety ceiling so the heater can't
-    # be set to fight the Peltier the ceiling forces on (ESPHome's default cap
-    # is 30 °C). If you lower Max Chamber Temperature, keep the target below it.
+    # Cap the target below the default 27 °C safety ceiling in the web UI and HA
+    # (ESPHome's default cap is 30 °C), so the heater isn't set to fight the
+    # Peltier the ceiling forces on. It is a UI limit: the device itself doesn't
+    # clamp a target sent by other means. If you lower Max Chamber Temperature,
+    # keep the target below it.
     visual:
       max_temperature: 26 °C
     web_server:
@@ -1050,7 +1061,9 @@ interval:
           // After 30 min with no valid reading (90 ticks) the average is dropped
           // and re-seeded from the next reading, so a long sensor fault can't
           // leave it hours stale (the target falls back to the setpoint
-          // meanwhile; the Peltier is off during the fault anyway).
+          // meanwhile; the Peltier is off during the fault anyway). A dead
+          // sensor reads NaN thanks to the 95 s timeout filter on the SHT
+          // sensors -- without it the value would freeze and this never fires.
           static uint8_t t_nan_ticks = 0;
           if (!isnan(t)) {
             t_nan_ticks = 0;
@@ -1343,6 +1356,13 @@ button:
           ${sht_heater_off}
           ESP_LOGI("espcure", "Clear Sensor Condensation: taking a fresh reading");
       - component.update: sht45
+      # Send heater-off again once that reading is done. A command that lands
+      # while the sensor is mid-measurement (its own 30 s poll) is NACKed, and a
+      # lost "off" would leave the SHT31 heater on until reboot (reads warm/dry).
+      # No-op on the SHT45.
+      - delay: 200ms
+      - lambda: |-
+          ${sht_heater_off}
 
   # Manually resets the Allende bias integrator to 1.0 (centred, ~50 % duty).
   # Rarely needed: the bias re-learns on its own at 0.01 per 20 s tick. Useful
@@ -1426,6 +1446,9 @@ text_sensor:
     name: "Chamber Status"
     icon: "mdi:information-outline"
     lambda: |-
+      // No reading (95 s sensor timeout, or the first seconds after boot): every
+      // control path is failing safe (Peltier off, heater 0), so say so first.
+      if (isnan(id(chamber_temp).state) || isnan(id(chamber_rh).state)) return std::string("Sensor Fault");
       if (id(frost_active)) return std::string("Frost Guard");
       if (id(overtemp_active)) return std::string("Over-Temp");   // ceiling forcing the Peltier on
       if (id(dry_floor_active)) return std::string("Dry Floor");
