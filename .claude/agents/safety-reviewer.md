@@ -39,6 +39,7 @@ You are the safety reviewer for **EspCure**. Your approval is required before an
 - [ ] `restore_mode: RESTORE_DEFAULT_OFF` on fan relay (fans must be off when idle; Peltier is off at boot so no hot-side risk)
 - [ ] GPIO23 is unused (dehumidifier relay removed)
 - [ ] Sensor NaN guards in all lambda automations
+- [ ] `timeout: 95s` filter still on `chamber_temp` and `chamber_rh` (a failed SHT read publishes nothing, so without it a dead sensor freezes at its last value and no NaN fail-safe ever fires mid-run)
 - [ ] No credentials in YAML (all via `!secret`)
 
 ### Cure logic safety

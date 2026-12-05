@@ -145,7 +145,7 @@ The device-hosted dashboard gives full control without Home Assistant. Entities 
 | **Climate & Temperature** | Temperature Control (heat-only PID thermostat: target temp, action), chamber temperature |
 | **Humidity & Dew Point** | Chamber humidity, dew point, Dew Point Target, Dew Point Setpoint, Dew Point Control Mode |
 | **Cure Programs** | 10-Day Dry Program switch, 10-Day Program Status |
-| **Status & Indicators** | Chamber Status (Cooling / Heating / Idle / Frost Guard / Dry Floor / Over-Temp), Frost Floor Active, Status LED Enable |
+| **Status & Indicators** | Chamber Status (Cooling / Heating / Idle / Frost Guard / Dry Floor / Over-Temp / Sensor Fault), Frost Floor Active, Status LED Enable |
 | **Setup & Tuning** | Set-once knobs: frost floor, safety ceiling, dry floor, deadband, 10-Day Program Day (manual day jump), Cool Gain, and PID Kp/Ki/Kd (changes apply instantly, no reflash); autotune, condensation-clear and bias-reset buttons |
 | **Diagnostics** | Firmware version, IP address, Controller Online, Peltier duty, Dew Point Error, Cool Bias, PID heat output and integral, Chamber Fans, WiFi signal, uptime, Restart Controller |
 

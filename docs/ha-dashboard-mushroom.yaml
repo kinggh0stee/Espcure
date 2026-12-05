@@ -48,12 +48,13 @@ views:
                   %}mdi:fire{% elif s == 'Frost Guard'
                   %}mdi:snowflake-alert{% elif s == 'Dry Floor'
                   %}mdi:water-alert{% elif s == 'Over-Temp'
-                  %}mdi:thermometer-alert{% else %}mdi:power-standby{% endif %}
+                  %}mdi:thermometer-alert{% elif s == 'Sensor Fault'
+                  %}mdi:alert-circle-outline{% else %}mdi:power-standby{% endif %}
                 icon_color: >-
                   {% set s = states('sensor.espcure_chamber_status') %}{% if s ==
                   'Cooling' %}blue{% elif s == 'Heating' %}orange{% elif s ==
-                  'Frost Guard' %}cyan{% elif s == 'Dry Floor' %}amber{% elif s ==
-                  'Over-Temp' %}red{% else %}grey{% endif %}
+                  'Frost Guard' %}cyan{% elif s == 'Dry Floor' %}amber{% elif s in
+                  ['Over-Temp', 'Sensor Fault'] %}red{% else %}grey{% endif %}
               - type: template
                 entity: binary_sensor.espcure_controller_online
                 icon: >-

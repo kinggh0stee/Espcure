@@ -17,6 +17,7 @@ All notable changes to EspCure are documented here.
   - In a cool chamber (17–19 °C) it never engages. The existing hard floor (Peltier off below Min Chamber RH) remains as the backstop.
 - **Dew Point Target sensor** (Humidity & Dew Point group): the target the loop is actually chasing. It equals the Dew Point Setpoint normally and reads higher while the soft floor is holding a warm chamber up. OLED page 1's `SP` now shows the target, marked `*` when it has been raised.
 - **"Over-Temp" Chamber Status** while the high-temp safety ceiling forces the Peltier on. Previously this read as plain "Cooling".
+- **"Sensor Fault" Chamber Status** (highest priority) while the chamber sensor gives no reading: 95 s after it stops answering, and for the first seconds after boot. The example HA alert in `docs/cure-programs.md` and the Mushroom status chip include it.
 - **Cooling Loop (Allende) card on both HA dashboards**: Cool Gain, Dew Point Deadband, live Cool Bias with a plain-language reading, and the Reset Cool Bias button. The plain edition's card also shows the dry floor, Dew Point Target and Peltier duty. Previously these were reachable only through the device web UI or the HA device page.
 - **Dashboards:** Dew Point Target on both (Overview, history graphs, and the ApexCharts "Dew Point vs Target" chart). The Mushroom edition adds an Over-Temp status chip.
 - **Docs:** a "Dry Floor / Over-Temp" HA alert automation example in `docs/cure-programs.md`.
@@ -24,8 +25,9 @@ All notable changes to EspCure are documented here.
 ### Changed
 - **Manual "10-Day Program Day" edits now take effect within 60 s.** Setting day N still re-anchors the schedule (as if the run had started N days ago). It now also applies that day's dew-point setpoint straight away, and setting day 10 completes the program. Previously the new setpoint waited for the next day boundary, up to 24 h later. An edit made before the clock is valid is applied once it is.
 - **The high-temp safety ceiling now has 1 °C of hysteresis.** It forces the Peltier on above Max Chamber Temperature and lets go only once the chamber is 1 °C below it. Previously it let go the moment the chamber dipped under the ceiling, so a hot room flipped the TECs between 100 % and off every few minutes.
-- **The heater's target temperature is capped at 26 °C** (was ESPHome's default 30 °C), below the default 27 °C ceiling, so the heater can't be set to fight the Peltier the ceiling forces on.
-- **The 2-hour temperature average is dropped after 30 minutes without a valid reading** and re-seeded from the next one, so a long sensor fault can't leave the soft floor working from an hours-old temperature.
+- **The heater's target temperature is capped at 26 °C in the web UI and Home Assistant** (was ESPHome's default 30 °C), below the default 27 °C ceiling, so the heater isn't set to fight the Peltier the ceiling forces on. This is a UI limit; the device doesn't clamp a target sent by other means.
+- **The 2-hour temperature average is dropped after 30 minutes without a valid reading** and re-seeded from the next one, so a long sensor fault can't leave the soft floor working from an hours-old temperature. The 30 minutes run from when the sensor's reading turns invalid, 95 s after it stops answering (see the frozen-sensor fix below).
+- **SHT31: Clear Sensor Condensation sends heater-off a second time**, 200 ms after the final reading. A command that lands while the sensor is mid-measurement is rejected, and a lost "off" would leave the heater on until reboot.
 - **Dew Point Error** is now measured against the Dew Point Target (what the loop acts on) instead of the raw setpoint. The two are identical unless the soft floor is active.
 - **The dry-floor flag is evaluated on every 20 s tick**, ahead of the frost, ceiling and mode guards, so the flag and Chamber Status stay accurate while another guard owns the Peltier.
 - **Peltier duty below 1 % is rounded to 0.** Every nonzero TEC duty now has the fan commanded on in the same pass. Previously a duty under 1 % drove the TEC without the fan.
@@ -38,6 +40,10 @@ All notable changes to EspCure are documented here.
 - Project tooling: sub-agent model pins replaced with tier aliases; the project permission list no longer pre-approves flashing (`esphome run`) and installs from `requirements.txt` only.
 
 ### Fixed
+- **A failed chamber sensor froze at its last reading, so nothing failed safe** (existed since the first release).
+  - ESPHome's SHT drivers publish nothing when a read fails, so after a wiring or sensor failure mid-run, the last temperature and humidity stayed on display indefinitely.
+  - The frost guard, the safety ceiling, the humidity floors and the heater PID all kept acting on the stale values. The heater could stay at its last duty, and the cooling loop's bias could drift to full Peltier power. The "sensor fault" fail-safe only ever applied before the first reading after boot.
+  - Both chamber sensors now have a `timeout: 95s` filter, which reports "unknown" (NaN) after three missed 30 s readings. Then the Peltier stops, the heater drops to 0, the over-temp latch releases, and Chamber Status shows **Sensor Fault**. Control resumes when readings return.
 - **Finishing the program early left the wrong humidity setpoint.**
   - A manual "day 10", or catching up past day 10 after an outage, completed the program (LED "cured") but kept the stage it jumped from. Jumping from day 0 left a 15.6 °C dew point, about 90 % RH at 17.2 °C; an outage from day 4 left 12.2 °C.
   - Completion now always leaves the 11.1 °C cure hold, as a natural finish does.

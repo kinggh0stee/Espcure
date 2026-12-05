@@ -38,7 +38,8 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 - [x] **Program start/stop survives a power cut** (flash write within ~2 s)
 - [x] **"Over-Temp" Chamber Status**; dry-floor flag evaluated every tick
 - [x] **Completion always leaves the 11.1 °C cure hold** (manual day 10 / outage catch-up used to keep the earlier stage's setpoint)
-- [x] **Safety ceiling 1 °C hysteresis**; heater target capped at 26 °C (below the ceiling)
+- [x] **Safety ceiling 1 °C hysteresis**; heater target capped at 26 °C in the web UI/HA (below the ceiling)
+- [x] **Dead sensor fails safe**: a 95 s `timeout` filter turns a frozen SHT reading into NaN (Peltier off, heater 0); new "Sensor Fault" Chamber Status
 - [x] **Fan rule hardened** (NaN duty → 0, NaN bias → 1.0); 2 h average forgets a stale value after 30 min without readings
 - [x] **SHT31 heater pulse actually works** (raw heater commands; `set_heater_enabled()` only applied at boot) — CI compiles it
 - [x] **Fusing reworked** — separate heater / fan-rail / buck fuses, wire sized per fuse on both conductors, thermal-cutoff recommendation

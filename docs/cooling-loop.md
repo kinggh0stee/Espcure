@@ -22,7 +22,7 @@ Then the priority chain runs, and the first matching step wins:
 1. **Frost guard**: chamber below the frost floor (default 4 °C), so the Peltier is forced OFF.
 2. **High-temp safety ceiling**: while the over-temp latch is set, the Peltier is forced to 100 % with the fan ON. That is from above `Max Chamber Temperature` (default 27 °C) until the chamber is 1 °C below it. Chamber Status shows **Over-Temp**. This beats the dry floor, because the heat-only PID cannot cool. The 1 °C hysteresis keeps a hot room from flipping the TECs between 100 % and off every few minutes.
 3. **Mode gate**: Dew Point mode is OFF, so the Peltier is OFF.
-4. **Sensor fault**: the dew point is invalid (NaN), so the Peltier is OFF.
+4. **Sensor fault**: the dew point is invalid (NaN), so the Peltier is OFF. A dead or disconnected sensor reads NaN **95 s after its last good reading**, set by a `timeout` filter on both chamber sensors. ESPHome's SHT drivers publish nothing on a failed read, so without the filter the value would freeze and every guard would act on stale data. The heater PID also drops to 0, and Chamber Status shows **Sensor Fault**.
 5. **Hard dry floor**: the dry-floor flag is set, so the Peltier is OFF until RH recovers.
 6. **Allende math**: proportional output plus adaptive bias, chasing the effective target.
 

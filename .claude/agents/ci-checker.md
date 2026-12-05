@@ -43,6 +43,7 @@ Also verify `secrets.yaml.example` contains a stub for every `!secret` key used 
 | Heater output | `ledc` 15 Hz; PID `heat_output` |
 | Fan on with Peltier | Fan commanded ON in same lambda as any nonzero Peltier `set_level()`; sub-1 % / NaN duty rounded to 0 first |
 | Frost guard | Forces Peltier off below `min_chamber_temp`; heater keeps running |
+| Sensor timeout | `timeout:` filter (95 s) present on both `chamber_temp` and `chamber_rh` — a dead sensor must read NaN, not freeze |
 | High-temp ceiling | `max_chamber_temp` present, forces Peltier on above limit (`overtemp_active` latch, 1 °C hysteresis); climate target capped below it |
 | Program day counters | 10-day ≤ 10; completion writes the 11.1 °C cure hold |
 

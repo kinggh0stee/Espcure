@@ -177,7 +177,7 @@ Note: without a cold-plate sensor, the protection reacts to chamber air temperat
 
 A **Max Chamber Temperature** number entity (default 27 °C, user-adjustable 22–32 °C) forces the Peltier cooling ON (fan ON) above the ceiling, whatever the humidity demand, until the chamber is 1 °C below it. This gives temperature an emergency way down. The 1 °C hysteresis keeps a hot room from flipping the TECs between 100 % and off every few minutes. In normal operation (17–19 °C), this ceiling never activates.
 
-The heater's target temperature is capped at 26 °C, below the default ceiling, so the heater can't be set to fight it. If you lower the ceiling, keep the target below it.
+The heater's target temperature is capped at 26 °C in the web UI and Home Assistant, below the default ceiling, so it isn't set to fight it. This is a UI limit; the device doesn't clamp a target sent by other means. If you lower the ceiling, keep the target below it.
 
 ## Original Control Board Removal
 
@@ -202,10 +202,15 @@ Fuse every branch on the 12 V **positive** side with automotive blade fuses: an 
 | GPIO → SSR inputs, I²C, buck → ESP32 | signal | — | 22–18 AWG |
 
 - **The heater and the fans must be on separate fuses.** On one shared fuse, the PTC's cold-start surge could blow it and take the fans down while the TECs (on their own branch) keep running with no hot-side airflow. The firmware has no way to see a dead fan.
-- **Main fuse:** size it for the main feed wire and the combined running load (~15–17 A), not by adding up the branch fuses. 20 A on 12 AWG fits; use the PSU's own rating instead if that is lower.
+- **Main fuse:** size it for the main feed wire and the combined running load (~15–17 A), not by adding up the branch fuses. 20 A on 12 AWG fits; use the PSU's own rating instead if that is lower. Measure the total current with the TECs and the heater both running: above 16 A, the 20 A fuse would sit over 80 % loaded, so use a 25 A main fuse on 10 AWG instead, as long as that doesn't exceed the PSU's rating.
 - **TEC current isn't fixed by this design.** Measure the Peltier branch current at a cold start; the 15 A fuse should be at least 125 % of it. Two TEC1-12706-class modules (about 5–6 A each at 12 V) fit. Higher-current modules need a bigger fuse, heavier wire and a bigger PSU.
 - **PSU:** the 300 W / 25 A supply in the BOM covers both TECs, the heater and the fans together. A ~100 W supply (about 8 A) cannot.
 
 ### Recommended: hot-side thermal cutoffs
 
 Fit a normally-closed bimetal thermal cutoff (KSD301-type, opening at about 60–70 °C) to each TEC's hot-side heatsink, in series with that TEC's supply lead. Choose one rated for at least that TEC's current at **12 V DC**: check the DC rating, not just the AC one. It opens if the heatsink overheats for any reason, such as a seized fan, a blown fan fuse, an SSR that fails shorted, or a firmware fault. That is the one failure the firmware cannot detect.
+
+Choose the reset type deliberately:
+
+- **Auto-reset** parts close again as the heatsink cools. With a dead fan, that TEC then cycles on and off. This is safe, but the chamber cools only intermittently.
+- **Manual-reset** parts stay open until you press their button, so a fan failure can't go unnoticed.

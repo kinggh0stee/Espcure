@@ -114,7 +114,11 @@ The dew-point setpoint schedule keeps advancing while either floor is active. On
 
 ### Safety Ceiling (Max Chamber Temp)
 
-If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand, until the chamber is 1 °C below the ceiling. This gives temperature an emergency way down. Chamber Status shows **Over-Temp**. Adjust it from 22 to 32 °C with the **Max Chamber Temperature** number entity. It doesn't normally activate at 17–19 °C. The heater target is capped at 26 °C so it can't fight the default ceiling; if you lower the ceiling, keep the target below it.
+If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand, until the chamber is 1 °C below the ceiling. This gives temperature an emergency way down. Chamber Status shows **Over-Temp**. Adjust it from 22 to 32 °C with the **Max Chamber Temperature** number entity. It doesn't normally activate at 17–19 °C. The heater target is capped at 26 °C in the web UI and Home Assistant so it isn't set to fight the default ceiling; if you lower the ceiling, keep the target below it.
+
+### Sensor Fault
+
+If the chamber sensor stops answering (a loose wire, a failed sensor), its readings turn to "unknown" 95 s after the last good one. Everything then fails safe: the Peltier stops, the heater drops to 0, and Chamber Status shows **Sensor Fault**. The cure program's day schedule keeps running, and control resumes by itself as soon as readings return. Sensor Fault also shows for the first few seconds after boot, before the first reading.
 
 ---
 
@@ -183,18 +187,19 @@ actions:
 mode: single
 ```
 
-### Alert: Chamber Drying Out or Overheating
+### Alert: Chamber Drying Out, Overheating or Sensor Fault
 
-Chamber Status reads `Dry Floor` while the hard humidity floor holds the Peltier off, and `Over-Temp` while the safety ceiling forces it on. Either one lasting half an hour is worth a look: a warm room, a leaky door, or a failed hot-side fan.
+Chamber Status reads `Dry Floor` while the hard humidity floor holds the Peltier off, `Over-Temp` while the safety ceiling forces it on, and `Sensor Fault` while the chamber sensor isn't answering (the chamber is uncontrolled). Any of them lasting a while is worth a look: a warm room, a leaky door, a failed hot-side fan, or a loose sensor wire.
 
 ```yaml
-alias: "EspCure — Dry Floor / Over-Temp"
+alias: "EspCure — Dry Floor / Over-Temp / Sensor Fault"
 triggers:
   - trigger: state
     entity_id: sensor.espcure_chamber_status
     to:
       - "Dry Floor"
       - "Over-Temp"
+      - "Sensor Fault"
     for:
       minutes: 30
 actions:

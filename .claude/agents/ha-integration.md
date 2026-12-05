@@ -15,7 +15,7 @@ HA entity IDs are `<domain>.<device_name>_<entity name>`: lowercase, with non-al
 
 | Entity | Type | Notes |
 |---|---|---|
-| `climate.espcure_temperature_control` | Climate | **Heat-only** PID (modes HEAT / OFF); target capped at 26 °C, default 17.2 °C |
+| `climate.espcure_temperature_control` | Climate | **Heat-only** PID (modes HEAT / OFF); target capped at 26 °C in the UI, default 17.2 °C |
 | `sensor.espcure_chamber_temperature` | Sensor | °C |
 | `sensor.espcure_chamber_humidity` | Sensor | % RH |
 | `sensor.espcure_dew_point` | Sensor | °C (Magnus, from T + RH) |
@@ -24,7 +24,7 @@ HA entity IDs are `<domain>.<device_name>_<entity name>`: lowercase, with non-al
 | `sensor.espcure_peltier_dehumidify_duty` | Sensor | % Peltier duty |
 | `sensor.espcure_cool_bias_allende` | Sensor | Allende integrator 0–3; ≈ 2× the duty needed (3 = over capacity, 0 = drying on its own) |
 | `sensor.espcure_pid_heat_output` / `sensor.espcure_pid_integral` | Sensor | Heater PID diagnostics |
-| `sensor.espcure_chamber_status` | Text | `Frost Guard` / `Over-Temp` / `Dry Floor` / `Cooling` / `Heating` / `Idle` |
+| `sensor.espcure_chamber_status` | Text | `Sensor Fault` / `Frost Guard` / `Over-Temp` / `Dry Floor` / `Cooling` / `Heating` / `Idle` (priority order; `Sensor Fault` also shows for a few seconds after boot) |
 | `sensor.espcure_10_day_program_status` | Text | e.g. `Day 3/10 — Dry 12.2°C` |
 | `sensor.espcure_firmware_version`, `sensor.espcure_ip_address`, `sensor.espcure_wifi_signal`, `sensor.espcure_uptime` | Sensor | Diagnostics |
 | `switch.espcure_10_day_dry_program` | Switch | The only built-in cure program |
@@ -55,7 +55,7 @@ The VPD entities (`vpd`, `vpd_error`, VPD mode/setpoints) are `internal: true`: 
 ## Alert automations to provide
 
 1. **Temperature out of range**: notify if > 22 °C (warm: the soft floor is working hard; check the room) or < 10 °C, for > 30 min.
-2. **Drying out / overheating**: notify if `sensor.espcure_chamber_status` is `Dry Floor` or `Over-Temp` for > 30 min.
+2. **Drying out / overheating / sensor fault**: notify if `sensor.espcure_chamber_status` is `Dry Floor`, `Over-Temp` or `Sensor Fault` for > 30 min (use a `for:` so the brief `Sensor Fault` at boot doesn't alert).
 3. **Frost protection triggered**: immediate notification on `binary_sensor.espcure_frost_floor_active`.
 4. **Controller offline**: notify after 5 min offline.
 5. **Cure program complete**: the program switch turns off with `number.espcure_10_day_program_day` ≥ 10. A manual cancel has a lower day, so this condition excludes it.
