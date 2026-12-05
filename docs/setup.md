@@ -138,16 +138,18 @@ When complete, the ESP32 reboots and connects to your WiFi. The built-in RGB LED
 
 Browse to **`http://espcure.local`** (or the IP address shown in ESPHome logs).
 
-The device-hosted dashboard gives full control without Home Assistant:
+The device-hosted dashboard gives full control without Home Assistant. Entities are sorted into six groups, essentials first:
 
-| Section | What you get |
+| Group | What you get |
 |---|---|
-| **Sensors** | Chamber temp (°C), RH, dew point, error diagnostics |
-| **Climate** | PID thermostat card — adjust target temp, see action state |
-| **Controls** | Cure programs, fan, dew-point mode toggle, Status LED Enable |
-| **PID Tuning** | Kp/Ki/Kd sliders — changes apply instantly, no reflash |
-| **Status** | Chamber Status, program progress |
-| **Dark mode** | Toggle in the top-right corner (follows system preference by default) |
+| **Climate & Temperature** | Temperature Control (heat-only PID thermostat: target temp, action), chamber temperature |
+| **Humidity & Dew Point** | Chamber humidity, dew point, Dew Point Target, Dew Point Setpoint, Dew Point Control Mode |
+| **Cure Programs** | 10-Day Dry Program switch, 10-Day Program Status |
+| **Status & Indicators** | Chamber Status (Cooling / Heating / Idle / Frost Guard / Dry Floor / Over-Temp), Frost Floor Active, Status LED Enable |
+| **Setup & Tuning** | Set-once knobs: frost floor, safety ceiling, dry floor, deadband, 10-Day Program Day (manual day jump), Cool Gain, and PID Kp/Ki/Kd (changes apply instantly, no reflash); autotune, condensation-clear and bias-reset buttons |
+| **Diagnostics** | Firmware version, IP address, Controller Online, Peltier duty, Dew Point Error, Cool Bias, PID heat output and integral, Chamber Fans, WiFi signal, uptime, Restart Controller |
+
+A dark-mode toggle sits in the top-right corner and follows the system preference by default.
 
 The web UI runs entirely from the ESP32 flash — no internet required after first compile.
 
@@ -155,15 +157,13 @@ The web UI runs entirely from the ESP32 flash — no internet required after fir
 
 ## 5. OLED display
 
-If you wired an SSD1306 OLED to GPIO21/22 (see `docs/display-plan.md`), it auto-starts and cycles between three pages every 5 seconds:
+If you wired an SSD1306 OLED to GPIO21/22 (see `docs/display-plan.md`), it starts on the main page and refreshes every 5 seconds. Press the **BOOT button** (GPIO9, on the DevKit board) to step to the next page. Pages don't change on their own.
 
 | Page | Content |
 |---|---|
-| **Main** | Temperature °C + RH % (large), dew point, VPD, chamber status, temp setpoint, frost banner |
-| **Control** | Humidity control mode, temp setpoint (°C), frost floor, WiFi signal |
-| **Programs** | 10-Day Dry program status, active humidity/DP error |
-
-Press the **BOOT button** (GPIO9, on the DevKit board) to manually cycle pages.
+| **Main** | Temperature °C + RH % (large); dew point vs target (`SP`, with `*` when the soft humidity floor has raised it); DP error + chamber status; bottom row: frost banner, program day + temp target, or standby |
+| **Control** | Humidity control mode, temp setpoint (°C), frost and dry floors, WiFi signal |
+| **Programs** | 10-Day Dry program status, DP error |
 
 ---
 
@@ -176,7 +176,7 @@ Press the **BOOT button** (GPIO9, on the DevKit board) to manually cycle pages.
 
 ### Import the dashboard
 
-A complete 5-tab Lovelace dashboard is at `docs/ha-dashboard.yaml`.
+A complete 5-tab Lovelace dashboard is at `docs/ha-dashboard.yaml` and needs no extra cards. If you use HACS, `docs/ha-dashboard-mushroom.yaml` is an alternative built on Mushroom, mini-graph-card and ApexCharts (install those first).
 
 1. **Settings → Dashboards → Add Dashboard**
 2. Give it a name (e.g. "EspCure"), toggle **Show in sidebar**
@@ -191,23 +191,23 @@ A complete 5-tab Lovelace dashboard is at `docs/ha-dashboard.yaml`.
 - [ ] `http://espcure.local` loads and shows live sensor values
 - [ ] Chamber temperature reads a plausible value
 - [ ] Chamber humidity reads a plausible value
-- [ ] Fan relay turns ON automatically at boot
+- [ ] Chamber Fans switch on whenever the Peltier or heater runs (and stay on while the program is active)
 - [ ] Status LED shows purple when idle (no program running)
 - [ ] OLED displays temperature and RH on Page 1 (if connected)
 - [ ] Climate entity shows target 17.2 °C
 - [ ] Dew-point humidity mode is active by default
-- [ ] Both cure program switches OFF by default
+- [ ] 10-Day Dry Program switch is OFF by default
 - [ ] HA device shows all entities after integration is added
 
 ---
 
 ## 8. Time sync (mostly automatic)
 
-Cure-program day advancement is epoch-anchored and needs a valid clock, but it is resilient: the ESP32 prefers Home Assistant time when connected and falls back to SNTP (internet NTP) otherwise, self-healing any missed ticks. Still, make sure your Home Assistant timezone is correct:
+Cure-program day advancement is anchored to the program's start time and needs a valid clock. It is resilient: Home Assistant and internet time (SNTP) both set the same device clock, so either source keeps it valid, and missed ticks self-heal.
 
-**Settings → System → General → Time zone**
+Days are counted in elapsed hours (UTC), so the timezone doesn't affect the program. Setting it correctly in **Settings → System → General → Time zone** still keeps logs and history readable.
 
-If neither HA nor internet NTP is reachable, the program simply pauses day advancement until a time source becomes valid — no days are lost.
+If neither HA nor internet NTP is reachable, the program pauses day advancement until a time source becomes valid. No days are lost.
 
 ---
 

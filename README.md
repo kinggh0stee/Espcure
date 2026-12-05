@@ -4,22 +4,34 @@ Open-source DIY cannabis curing chamber controller built on ESPHome + ESP32-C6. 
 
 ## How it works
 
-Two decoupled control loops: the **Peltier chases dew point / VPD** (cooling the cold plate below the dew point condenses moisture — this is the dehumidifier), and the **heater chases temperature** (a heat-only PID). There's no active temperature *cooling*, so the chamber floats a few degrees above ambient (typically ~17–19 °C) and the heater just holds the floor. A high-temperature safety ceiling forces the Peltier on if the chamber ever overheats.
+There are two separate control loops:
+
+- **The Peltier chases dew point.** Cooling the cold plate below the dew point condenses moisture, so it is the dehumidifier.
+- **The heater chases temperature** with a heat-only PID.
+
+There's no active temperature *cooling*: the chamber floats with the room (typically ~17–19 °C) and the heater only holds the floor. A high-temperature safety ceiling forces the Peltier on if the chamber ever overheats. If the room runs warm, a temperature-aware humidity floor stops the same dew point from over-drying the cure.
 
 ## Features
 
 - **Heat-only temperature PID** — PTC heater chases setpoint (default 17.2 °C / 63 °F); live-tunable Kp/Ki/Kd without reflashing
 - **Peltier cold-plate dehumidification** — condenses moisture from air; no external dehumidifier relay
-- **Self-tuning Allende cooling loop** — chases dew point with continuous duty (0–100%) and learns the chamber's steady-state offset autonomously; VPD mode exists in code but is hidden (`internal: true`)
-- **10-Day Dry program** — proven dew-point recipe: 2-day ramp 15.6→13.9→12.2 °C DP, hold 12.2 °C (days 2–5), hold 11.1 °C (days 6–9), auto-off after day 10; epoch-anchored day tracking with SNTP fallback — self-heals missed ticks and outages
-- **Dew point + VPD sensors** — derived from SHT45 readings via Magnus formula
-- **Temperature safety ceiling** — forces Peltier cooling ON if chamber exceeds 27 °C regardless of humidity demand
-- **Frost and dry floors** — Peltier auto-disables below 4 °C (temp) or 55% RH (humidity), heater aids temperature recovery; no cold-plate sensor needed
-- **SSD1306 OLED display** — 3-page cycling (temp/RH/dew point vs setpoint, control settings, program status); BOOT button (GPIO9) cycles pages
+- **Self-tuning Allende cooling loop**: chases dew point with continuous duty (0–100 %) and learns the duty the chamber needs on its own. A VPD mode exists in code but is hidden (`internal: true`).
+- **10-Day Dry program**: a proven dew-point recipe.
+  - 2-day ramp 15.6 → 13.9 → 12.2 °C DP, then hold 12.2 °C (days 2–5) and 11.1 °C (days 6–9).
+  - Switches itself off after day 10.
+  - Day tracking is anchored to the start time: it survives reboots and self-heals missed ticks and outages.
+  - Manual day jumps apply within a minute.
+- **Humidity floors**:
+  - a **soft floor** raises the dew-point target in a warm chamber so RH holds at floor + 3 % (58 % by default) instead of drying toward 50 %;
+  - a **hard floor** (default 55 % RH) suspends the Peltier outright.
+- **Dew point + Dew Point Target sensors**: dew point is derived from the SHT45 readings with the Magnus formula; the target shows what the loop is chasing.
+- **Temperature safety ceiling**: forces the Peltier ON if the chamber exceeds 27 °C, whatever the humidity demand (Chamber Status **Over-Temp**).
+- **Frost floor**: the Peltier is suspended below 4 °C while the heater keeps running to aid recovery; no cold-plate sensor needed.
+- **SSD1306 OLED display**: three pages (temp/RH/dew point vs target, control settings, program status); the BOOT button (GPIO9) switches pages.
 - **WS2812 RGB LED** (GPIO8, built-in) — cure-progress indicator at 50% brightness: purple when idle (no program), fades blue→green during active program (by day), solid green when cured, white blink during frost guard (safety); toggled by **Status LED Enable** switch
-- **Device-hosted web UI** at `http://espcure.local` — full React dashboard with entities organized into groups (Climate & Temperature, Humidity & Dew Point, Cure Programs, Status & Indicators, Setup & Tuning, Diagnostics); no HA required
-- **Home Assistant integration** via encrypted native API; all entities with device_class + state_class
-- **GitHub Actions CI** — `esphome config` validation on every PR
+- **Device-hosted web UI** at `http://espcure.local`: ESPHome's built-in web app (`web_server` v3) with entities in six groups (Climate & Temperature, Humidity & Dew Point, Cure Programs, Status & Indicators, Setup & Tuning, Diagnostics); no HA required.
+- **Home Assistant integration** through the encrypted native API, with device_class and state_class on all sensors, plus two ready-to-import dashboards.
+- **GitHub Actions CI**: `esphome config` validation plus a full firmware compile of both sensor variants (SHT31 + SHT45) on every PR.
 - OTA updates, fallback WiFi AP
 
 ## Hardware Required
@@ -67,7 +79,8 @@ Full guide (including key generation on both platforms): [`docs/setup.md`](docs/
 | [`docs/pid-tuning.md`](docs/pid-tuning.md) | Heat-only PID autotune + tuning log |
 | [`docs/cooling-loop.md`](docs/cooling-loop.md) | Allende self-tuning Peltier cooling loop — how it works, tuning |
 | [`docs/cure-programs.md`](docs/cure-programs.md) | 10-Day Dry cure program, HA automations |
-| [`docs/ha-dashboard.yaml`](docs/ha-dashboard.yaml) | Ready-to-import Lovelace dashboard (5 tabs) |
+| [`docs/ha-dashboard.yaml`](docs/ha-dashboard.yaml) | Ready-to-import Lovelace dashboard (5 tabs, no HACS needed) |
+| [`docs/ha-dashboard-mushroom.yaml`](docs/ha-dashboard-mushroom.yaml) | Alternative dashboard built on HACS cards (Mushroom, mini-graph-card, ApexCharts) |
 | [`docs/display-plan.md`](docs/display-plan.md) | OLED display wiring + TFT upgrade path |
 
 ## License

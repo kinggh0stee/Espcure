@@ -47,12 +47,13 @@ views:
                   'Cooling' %}mdi:snowflake{% elif s == 'Heating'
                   %}mdi:fire{% elif s == 'Frost Guard'
                   %}mdi:snowflake-alert{% elif s == 'Dry Floor'
-                  %}mdi:water-alert{% else %}mdi:power-standby{% endif %}
+                  %}mdi:water-alert{% elif s == 'Over-Temp'
+                  %}mdi:thermometer-alert{% else %}mdi:power-standby{% endif %}
                 icon_color: >-
                   {% set s = states('sensor.espcure_chamber_status') %}{% if s ==
-                  'Cooling' %}blue{% elif s == 'Heating' %}red{% elif s ==
-                  'Frost Guard' %}cyan{% elif s == 'Dry Floor' %}amber{% else
-                  %}grey{% endif %}
+                  'Cooling' %}blue{% elif s == 'Heating' %}orange{% elif s ==
+                  'Frost Guard' %}cyan{% elif s == 'Dry Floor' %}amber{% elif s ==
+                  'Over-Temp' %}red{% else %}grey{% endif %}
               - type: template
                 entity: binary_sensor.espcure_controller_online
                 icon: >-
@@ -75,9 +76,11 @@ views:
                 primary: "{{ states('sensor.espcure_chamber_temperature') | float(0) | round(1) }} °C"
                 secondary: Temperature
                 icon: mdi:thermometer
+                # orange from 20 °C: warm enough that the soft humidity floor
+                # is raising the dew-point target (docs/cooling-loop.md)
                 icon_color: >-
                   {% set t = states('sensor.espcure_chamber_temperature') |
-                  float(0) %}{% if t >= 26 %}red{% elif t >= 22 %}orange{% else
+                  float(0) %}{% if t >= 26 %}red{% elif t >= 20 %}orange{% else
                   %}green{% endif %}
                 layout: vertical
                 card_mod:
@@ -87,10 +90,13 @@ views:
                 primary: "{{ states('sensor.espcure_chamber_humidity') | float(0) | round(0) }} %"
                 secondary: Humidity
                 icon: mdi:water-percent
+                # Alarms on BOTH sides: under the 55 % dry floor (over-drying)
+                # is as bad for a cure as the high end. Low side tracks the
+                # default floor -- adjust if you change Min Chamber RH.
                 icon_color: >-
                   {% set h = states('sensor.espcure_chamber_humidity') |
-                  float(0) %}{% if h >= 80 %}red{% elif h >= 68 %}orange{% else
-                  %}blue{% endif %}
+                  float(-1) %}{% if h < 0 %}grey{% elif h < 55 or h >= 83
+                  %}red{% elif h < 58 or h >= 75 %}amber{% else %}green{% endif %}
                 layout: vertical
                 card_mod:
                   style: |
@@ -121,6 +127,9 @@ views:
               - entity: sensor.espcure_dew_point
                 name: Dew Point
                 color: "#00bcd4"
+              - entity: sensor.espcure_dew_point_target
+                name: DP Target
+                color: "#9e9e9e"
 
           # Humidity — interactive range (1h/6h/12h/24h)
           - type: custom:plotly-graph
@@ -163,11 +172,12 @@ views:
             heading_style: title
             icon: mdi:water-thermometer
 
-          # Dew point vs setpoint, with the Peltier duty underneath
+          # Dew point vs the target the loop chases (= setpoint, or higher when
+          # the soft humidity floor holds a warm chamber up), Peltier duty below
           - type: custom:apexcharts-card
             header:
               show: true
-              title: Dew Point vs Setpoint
+              title: Dew Point vs Target
               show_states: true
               colorize_states: true
             graph_span: 24h
@@ -188,6 +198,11 @@ views:
                 yaxis_id: temp
                 stroke_width: 3
                 color: "#00bcd4"
+              - entity: sensor.espcure_dew_point_target
+                name: Target
+                yaxis_id: temp
+                stroke_width: 2
+                color: "#ffc107"
               - entity: number.espcure_dew_point_setpoint
                 name: Setpoint
                 yaxis_id: temp
@@ -216,8 +231,22 @@ views:
             tap_action:
               action: toggle
           - type: custom:mushroom-template-card
+            primary: Dew Point Target
+            secondary: >-
+              {% set raw = states('sensor.espcure_dew_point_target') %}
+              {% set t = raw | float(0) %}
+              {% set s = states('number.espcure_dew_point_setpoint') | float(0) %}
+              {% if raw in ['unknown', 'unavailable'] %}—{% else %}{{ t | round(1) }} °C —
+              {{ 'raised by the humidity floor (warm chamber)' if t > s + 0.05
+              else 'at the setpoint' }}{% endif %}
+            icon: mdi:target-variant
+            icon_color: >-
+              {% set t = states('sensor.espcure_dew_point_target') | float(0) %}
+              {% set s = states('number.espcure_dew_point_setpoint') | float(0) %}
+              {{ 'amber' if t > s + 0.05 else 'teal' }}
+          - type: custom:mushroom-template-card
             primary: Dew Point Error
-            secondary: "{{ states('sensor.espcure_dew_point_error') | float(0) | round(1) }} °C vs setpoint"
+            secondary: "{{ states('sensor.espcure_dew_point_error') | float(0) | round(1) }} °C vs target"
             icon: mdi:plus-minus-variant
             icon_color: >-
               {% set e = states('sensor.espcure_dew_point_error') | float(0)
@@ -393,16 +422,18 @@ views:
             display_mode: buttons
           - type: custom:mushroom-template-card
             primary: Cool Bias
+            # Bias settles at ~2x the duty needed to hold the target. Pinned
+            # values reflect the load, not the tuning (docs/cooling-loop.md).
             secondary: >-
               {% set b = states('sensor.espcure_cool_bias_allende') | float(1) %}
               {{ '%.2f' | format(b) }} —
-              {{ 'pinned low: raise gain / narrow deadband' if b <= 0.05
-                 else 'pinned high: lower gain / widen deadband' if b >= 2.95
-                 else 'learning OK (~1.0 is healthy)' }}
+              {{ 'drying on its own (Peltier idle)' if b <= 0.05
+                 else 'over capacity: normal on day 1, else check seal / hot-side fan' if b >= 2.95
+                 else '≈ ' ~ ([100, (b * 50) | round(0) | int] | min) ~ ' % duty needed' }}
             icon: mdi:sigma
             icon_color: >-
               {% set b = states('sensor.espcure_cool_bias_allende') | float(1) %}
-              {{ 'red' if b <= 0.05 or b >= 2.95 else 'green' }}
+              {{ 'grey' if b <= 0.05 else 'orange' if b >= 2.95 else 'green' }}
           - type: custom:mushroom-entity-card
             entity: button.espcure_reset_cool_bias
             name: Reset Cool Bias to 1.0
@@ -429,7 +460,7 @@ views:
             display_mode: buttons
           - type: custom:mushroom-number-card
             entity: number.espcure_min_chamber_rh_dry_floor
-            name: Humidity Floor
+            name: Dry Floor (soft floor = +3 %)
             icon: mdi:water-alert
             display_mode: buttons
           - type: custom:mushroom-template-card

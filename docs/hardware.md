@@ -14,7 +14,7 @@
 | 8 | **12 V PSU** | Generic 12 V 300 W switching PSU (25 A) | 25 A headroom covers 2× TECs + heater (4.2 A) + fans comfortably |
 | 9 | **Buck converter** | 12 V → 5 V DC-DC buck (e.g. LM2596 or MP1584EN module) | Steps 12 V rail down to 5 V for ESP32 VIN — eliminates the separate 5 V PSU |
 | 10 | **OLED display** | SSD1306 0.96" 128×64 I²C OLED (e.g. AliExpress ~$3) | Shares GPIO21/22 I²C bus — no extra wiring beyond VCC/GND |
-| 11 | **Misc** | 18 AWG wire, lever nuts (Wago 221), heat shrink, 3× SSR heatsinks | SSR-40 DDs must be mounted on heatsink when carrying > 5 A |
+| 11 | **Misc** | Wire: 12 AWG (main feed), 14 AWG (Peltier branch), 18 AWG (heater/fan branch + signals); blade fuse holders; lever nuts (Wago 221); heat shrink; 3× SSR heatsinks | Wire each section for its fuse (see [Fusing](#fusing)). SSR-40 DDs must be mounted on a heatsink when carrying > 5 A |
 
 ## GPIO Pinout
 
@@ -117,7 +117,7 @@ For a 1.3" SH1106 OLED, wiring is identical — change `model: "SSD1306 128x64"`
 
 The PTC heater has **two separate connectors pre-wired from the factory**:
 
-- **White JST connector** (2 pins, thin wires) → fan. Connect to the 12 V fan rail output (fan SSR GPIO5 load side). Fan runs when PID is active.
+- **White JST connector** (2 pins, thin wires) → fan. Connect to the 12 V fan rail output (fan SSR GPIO5 load side). The fan rail runs whenever the Peltier or heater runs, and continuously while a cure program is active.
 - **Bare red/black wires** (thicker) → PTC ceramic element. Connect to the heater SSR output (GPIO19 load side). Element is LEDC 15 Hz controlled.
 
 No cutting or splicing required.
@@ -130,7 +130,12 @@ The SSR-40 DDs must be mounted on aluminum heatsinks when carrying more than ~5 
 
 Mount the SHT45 inside the chamber, away from the Peltier cold plate and out of the direct hot-side fan stream. Ideal position: center-rear of the interior air space, elevated off the floor. The SHT45 has negligible self-heating (~0.1–0.2 °C at 3.3 V) — far less than the SHT31. Still calibrate with an offset after install.
 
-The SHT45 on-chip heater is **off during normal operation** (`heater_max_duty: 0.0`). If condensation forms on the sensor face (humidity reads ~100 % after a rapid temperature drop), press **Clear Sensor Condensation** in HA or the device web UI — it briefly enables the heater for one measurement cycle to evaporate the condensation, then immediately disables it and takes a clean reading. See `docs/calibration.md` for details.
+The on-chip heater is **off during normal operation**, which is ESPHome's default for both sensors. If condensation forms on the sensor face, humidity reads ~100 % after a rapid temperature drop. Press **Clear Sensor Condensation** in HA or the device web UI:
+
+- On an **SHT31**, it pulses the heater for one measurement cycle to evaporate the condensation, then takes a clean reading.
+- On the **SHT45** (the default), the button only takes a fresh reading. ESPHome's `sht4x` driver has no on-demand heater, so let the film clear on its own with chamber airflow and a few minutes.
+
+See `docs/calibration.md` for details.
 
 ## Swapping the chamber sensor (SHT31 ↔ SHT45)
 
@@ -180,4 +185,17 @@ A **Max Chamber Temperature** number entity (default 27 °C, user-adjustable 22�
 Add an automotive blade fuse holder on the 12 V positive rail:
 - Peltier branch: 15 A fuse
 - Heater + fan branch: 5 A fuse
-- Total 12 V main: match your PSU rating (e.g. 25 A for the 300 W supply in the BOM, or ~8 A for a 100 W Mean Well LRS-100-12)
+- Main 12 V feed: 20 A fuse, which covers both branch fuses (15 A + 5 A). Use the PSU's own rating instead if it is lower.
+
+Size the PSU for the full load. The 300 W / 25 A supply in the BOM covers both TECs, the heater (4.2 A) and the fans together. A ~100 W supply (about 8 A) cannot.
+
+**Wire every section for at least its fuse rating**, so the fuse, not the wire, is the weak link:
+
+| Section | Fuse | Minimum wire (copper) |
+|---|---|---|
+| PSU → fuse block (main feed) | 20 A | 12 AWG |
+| Peltier branch (SSR → TECs and return) | 15 A | 14 AWG |
+| Heater + fan branch | 5 A | 18 AWG |
+| GPIO → SSR inputs, I²C, buck → ESP32 | — | 22–18 AWG |
+
+The 18 AWG in the BOM is fine for the heater/fan branch and the signal wiring, but not for the main feed or the Peltier branch.
