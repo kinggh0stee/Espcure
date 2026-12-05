@@ -14,10 +14,13 @@
 # To swap sensors, set the three substitutions below to match, then reflash.
 # CI compiles BOTH variants on every PR, so a mismatch fails the build.
 #
-#   SHT31 (sht3xd) — has a real runtime heater toggle:
+#   SHT31 (sht3xd) — the heater is pulsed by sending the sensor's own heater
+#   enable/disable commands (0x306D / 0x3066, the sht3xd driver's constants).
+#   Don't use set_heater_enabled(): it only stores a flag that the driver sends
+#   once, in setup(), so calling it at runtime does nothing.
 #     sht_platform:   sht3xd
-#     sht_heater_on:  "id(sht45).set_heater_enabled(true);"
-#     sht_heater_off: "id(sht45).set_heater_enabled(false);"
+#     sht_heater_on:  "id(sht45).write_command((uint16_t) 0x306D);"
+#     sht_heater_off: "id(sht45).write_command((uint16_t) 0x3066);"
 #
 #   SHT45 (sht4x) — NO on-demand heater API exists (heater is config-time only),
 #   so the Clear Sensor Condensation button just takes a fresh reading (no pulse):
@@ -56,10 +59,11 @@ substitutions:
   sht_heater_on:  ";"
   sht_heater_off: ";"
   # SHT31 option — to switch back, comment the three sht4x lines above and
-  # uncomment the three sht3xd lines below (SHT31 has a real runtime heater):
+  # uncomment the three sht3xd lines below (the button then pulses the SHT31's
+  # on-chip heater with its raw enable/disable commands):
   # sht_platform:   sht3xd
-  # sht_heater_on:  "id(sht45).set_heater_enabled(true);"
-  # sht_heater_off: "id(sht45).set_heater_enabled(false);"
+  # sht_heater_on:  "id(sht45).write_command((uint16_t) 0x306D);"
+  # sht_heater_off: "id(sht45).write_command((uint16_t) 0x3066);"
 
 esphome:
   name: ${device_name}
@@ -249,14 +253,6 @@ globals:
     restore_value: false
     initial_value: "-1"
 
-  # Tells the day interval to (re)apply the current day's setpoint and run the
-  # completion check even though the day number did not change -- set right
-  # after a manual edit re-anchors the schedule.
-  - id: dry10_apply_pending
-    type: bool
-    restore_value: false
-    initial_value: "false"
-
   # Dry floor -- set when chamber RH drops below min_chamber_rh; forces the Peltier
   # off (stop dehumidifying) until RH recovers. Mirrors frost_active. Evaluated
   # at the top of every 20 s tick so the flag (and Chamber Status) stays truthful
@@ -266,8 +262,10 @@ globals:
     restore_value: false
     initial_value: "false"
 
-  # The high-temp safety ceiling is forcing the Peltier on this tick (Chamber
-  # Status shows "Over-Temp" instead of plain "Cooling").
+  # Over-temp latch: set when the chamber exceeds Max Chamber Temperature,
+  # cleared only once it is 1 °C below it (or the reading is lost). While set,
+  # the 20 s loop forces the Peltier to 100 % and Chamber Status shows
+  # "Over-Temp" instead of plain "Cooling".
   - id: overtemp_active
     type: bool
     restore_value: false
@@ -283,7 +281,9 @@ globals:
     initial_value: "NAN"
 
   # ~2 h moving average of chamber temperature, updated every 20 s tick and
-  # seeded from the first valid reading after boot. The soft floor uses this, not
+  # seeded from the first valid reading after boot (and again after 30 min with
+  # no valid reading, so a long sensor fault can't leave it hours stale). The
+  # soft floor uses this, not
   # the live reading: the Peltier itself cools the chamber, so a target taken
   # from the live temperature would drop the moment the Peltier ran and push it
   # harder (positive feedback -> long full-on/full-off swings in simulation).
@@ -585,7 +585,6 @@ switch:
           if (id(dry10_start_epoch) != 0) return;
           id(cure_complete) = false;              // starting fresh -- clear "cured"
           id(dry10_manual_day) = -1;              // drop any stale manual day edit
-          id(dry10_apply_pending) = false;
           // Reset the day counter. The switch's own state is not published until
           // this automation returns, so dry10_day's on_value sees the program as
           // still OFF and ignores this write; the 60 s day interval anchors the
@@ -605,7 +604,6 @@ switch:
       - lambda: |-
           id(dry10_start_epoch) = 0;
           id(dry10_manual_day) = -1;
-          id(dry10_apply_pending) = false;
           // Persist "OFF + no anchor" now: if power were cut inside the 5 min
           // flash-write window, the old "ON + anchor" would be restored and the
           // boot-restore guard above would resume the run you stopped.
@@ -702,8 +700,8 @@ number:
 
   # ── High-temperature safety ceiling ──────────────────────────────────────────
   # Heat-only PID can't cool, so this forces the Peltier ON above this limit
-  # (independent of humidity mode). Default 27 °C — a safety net, well
-  # above the normal 17–19 °C curing range.
+  # (independent of humidity mode) until the chamber is 1 °C below it. Default
+  # 27 °C — a safety net, well above the normal 17–19 °C curing range.
   - platform: template
     id: max_chamber_temp
     name: "Max Chamber Temperature (Safety Ceiling)"
@@ -904,6 +902,11 @@ climate:
     icon: "mdi:thermometer"
     default_target_temperature: 17.2    # 17.2 °C (63 °F) — matches validated program default
     heat_output: heater_output
+    # Cap the target below the default 27 °C safety ceiling so the heater can't
+    # be set to fight the Peltier the ceiling forces on (ESPHome's default cap
+    # is 30 °C). If you lower Max Chamber Temperature, keep the target below it.
+    visual:
+      max_temperature: 26 °C
     web_server:
       sorting_group_id: grp_climate
       sorting_weight: 2
@@ -1014,10 +1017,11 @@ script:
 
 interval:
   # Allende self-tuning cooling loop (20 s) — drives the PELTIER (cold-plate
-  # condensation). Each tick first refreshes two pieces of state that never touch
-  # the Peltier -- the dry-floor flag and the effective dew-point target -- then
-  # runs the priority chain: frost guard → high-temp ceiling → dew-point mode
-  # gate → sensor fault → dry floor → Allende math (chasing the target).
+  # condensation). Each tick first refreshes state that never touches the
+  # Peltier -- the dry-floor flag, the 2 h temperature average, the effective
+  # dew-point target and the over-temp latch -- then runs the priority chain:
+  # frost guard → high-temp ceiling → dew-point mode gate → sensor fault → dry
+  # floor → Allende math (chasing the target).
   # VPD control is internal/hidden (dead branch removed here; VPD entities remain
   # in the file untouched for a one-line revert per the existing project convention).
   - interval: 20s
@@ -1043,9 +1047,17 @@ interval:
           }
 
           // ~2 h moving average of chamber temperature (20 s / 7200 s per tick).
+          // After 30 min with no valid reading (90 ticks) the average is dropped
+          // and re-seeded from the next reading, so a long sensor fault can't
+          // leave it hours stale (the target falls back to the setpoint
+          // meanwhile; the Peltier is off during the fault anyway).
+          static uint8_t t_nan_ticks = 0;
           if (!isnan(t)) {
+            t_nan_ticks = 0;
             if (isnan(id(chamber_t_slow))) id(chamber_t_slow) = t;
             else id(chamber_t_slow) += (t - id(chamber_t_slow)) * (20.0f / 7200.0f);
+          } else if (t_nan_ticks < 90 && ++t_nan_ticks == 90) {
+            id(chamber_t_slow) = NAN;
           }
 
           // Effective dew-point target (soft floor) = the setpoint, raised to the
@@ -1065,7 +1077,15 @@ interval:
             if (dp_floor > target) target = dp_floor;
           }
           id(dp_target) = target;
-          id(overtemp_active) = false;
+
+          // Over-temp latch with 1 C hysteresis: set above the ceiling, cleared
+          // only once the chamber is 1 C below it (or the reading is lost), so a
+          // hot room doesn't flip the TECs between 100 % and off every few
+          // minutes right at the threshold.
+          const float t_max = id(max_chamber_temp).state;
+          if (isnan(t))               id(overtemp_active) = false;
+          else if (t > t_max)         id(overtemp_active) = true;
+          else if (t < t_max - 1.0f)  id(overtemp_active) = false;
 
           // 1) Frost guard — hard override; never cool below the floor. Bias frozen.
           if (id(frost_active)) {
@@ -1074,10 +1094,10 @@ interval:
             id(peltier_output).set_level(0.0f);
             return;
           }
-          // 2) High-temp safety ceiling — heat-only PID can't cool, so force full.
-          //    Fan ON in the same pass (hot-side airflow). Beats the dry floor.
-          if (!isnan(t) && t > id(max_chamber_temp).state) {
-            id(overtemp_active) = true;
+          // 2) High-temp safety ceiling — heat-only PID can't cool, so force full
+          //    while the over-temp latch above is set. Fan ON in the same pass
+          //    (hot-side airflow). Beats the dry floor.
+          if (id(overtemp_active)) {
             id(peltier_cooling) = true;
             id(peltier_duty) = 1.0f;
             id(fan_relay).turn_on();
@@ -1115,6 +1135,7 @@ interval:
           float db    = id(dew_point_hysteresis).state;   // +/- deadband (repurposed)
           float gain  = id(allende_cool_gain).state;
           float bias  = id(cool_bias);
+          if (isnan(bias)) bias = 1.0f;     // self-heal a corrupt restored value
 
           // Adaptive bias (integrator): tick == 20 s.
           if (error > db)       bias += 0.01f;
@@ -1134,7 +1155,9 @@ interval:
           // Never command a sub-1 % duty: it would run the TEC below the fan
           // threshold. Clamping it to 0 makes the fan invariant exact -- every
           // nonzero duty below has the fan commanded ON in this same pass.
-          if (out < PELTIER_ON_EPS) out = 0.0f;
+          // Written as !(out >= eps) so a NaN also becomes 0 (a NaN would pass
+          // `out < eps`, skip the fan and reach set_level).
+          if (!(out >= PELTIER_ON_EPS)) out = 0.0f;
           if (out > 1.0f) out = 1.0f;
 
           id(peltier_duty) = out;
@@ -1169,9 +1192,11 @@ interval:
   # 10-Day Dry -- epoch-anchored day advancement (60 s). Replaces the deleted
   # midnight cron. Self-heals missed ticks and multi-day gaps: elapsed days are
   # computed from the restored program-start epoch against the system clock.
-  # Single writer of the program's dew_point_setpoint and of dry10_day (manual
-  # day edits are handed over via dry10_manual_day). The dry floor (20 s loop)
-  # may still hold the Peltier off -- the SETPOINT advances regardless.
+  # While a run is in progress this is the only writer of the program's
+  # dew_point_setpoint and of dry10_day (the switch's fresh-start path sets day 0
+  # / 15.6 C; manual day edits are handed over via dry10_manual_day). The dry
+  # floor (20 s loop) may still hold the Peltier off -- the SETPOINT advances
+  # regardless.
   - interval: 60s
     then:
       - lambda: |-
@@ -1186,11 +1211,13 @@ interval:
 
           // Manual day edit (recorded by dry10_day's on_value): re-anchor so day N
           // means "N days since start", then force the apply/complete step below
-          // even though the day number already reads N.
+          // even though the day number already reads N. The re-anchored epoch is
+          // <= now, so neither early return below can skip that step.
+          bool apply_now = false;
           if (id(dry10_manual_day) >= 0) {
             id(dry10_start_epoch) = now_ts - (uint32_t) id(dry10_manual_day) * 86400u;
             id(dry10_manual_day) = -1;
-            id(dry10_apply_pending) = true;
+            apply_now = true;
             id(flush_prefs).execute();
           }
 
@@ -1211,14 +1238,17 @@ interval:
           }
           int elapsed = (int)((now_ts - id(dry10_start_epoch)) / 86400);
           bool day_changed = elapsed != (int) id(dry10_day).state;
-          if (!day_changed && !id(dry10_apply_pending)) return;   // nothing to do
-          id(dry10_apply_pending) = false;
+          if (!day_changed && !apply_now) return;    // nothing to do
 
           // Program complete -- checked first, so a multi-day catch-up past day 10
-          // or a manual "day 10" finishes now instead of a day later.
+          // or a manual "day 10" finishes now instead of a day later. Completion
+          // always leaves the 11.1 C cure hold active: a jump or catch-up from an
+          // earlier day would otherwise keep that stage's setpoint (up to 15.6 C,
+          // ~90 % RH) while the LED says "cured".
           if (elapsed >= 10) {
             id(dry10_day_internal) = true;
             auto dc = id(dry10_day).make_call(); dc.set_value(10.0f); dc.perform();
+            auto sp = id(dew_point_setpoint).make_call(); sp.set_value(11.1f); sp.perform();
             id(cure_complete) = true;
             id(dry10_program_active).turn_off();
             ESP_LOGI("espcure", "10-Day Dry complete (elapsed %d d) -- auto-off", elapsed);
@@ -1291,9 +1321,11 @@ button:
   # Pulse the on-chip heater briefly to clear condensation from the sensor face,
   # then take a clean reading. The heater statements come from the `sht_heater_on`
   # / `sht_heater_off` substitutions (top of file) so the same button compiles for
-  # either sensor. On the SHT31 they toggle the runtime heater; on the SHT45 they
-  # are no-ops (the sht4x platform has no on-demand heater API), so the button just
-  # refreshes the reading. CI compiles both variants to keep them in sync.
+  # either sensor. On the SHT31 they send the sensor's heater enable/disable
+  # commands directly (a real ~1 s pulse; the reading right after reads slightly
+  # warm/dry until the next update); on the SHT45 they are no-ops (the sht4x
+  # platform has no on-demand heater API), so the button just refreshes the
+  # reading. CI compiles both variants, heater statements included.
   - platform: template
     name: "Clear Sensor Condensation"
     icon: "mdi:heat-wave"

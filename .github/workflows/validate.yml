@@ -63,7 +63,9 @@ jobs:
           # enum/method typo (e.g. the SHT heater API) only surfaces here. We
           # compile BOTH sensor variants so either sht_platform stays buildable.
           - sensor: SHT31
-            overrides: "-s sht_platform sht3xd"
+            # Override the heater statements too, so the SHT31's real heater
+            # commands (not the default sht4x no-ops) are what gets compiled.
+            overrides: "-s sht_platform sht3xd -s sht_heater_on 'id(sht45).write_command((uint16_t) 0x306D);' -s sht_heater_off 'id(sht45).write_command((uint16_t) 0x3066);'"
           - sensor: SHT45
             # sht4x has no on-demand heater API — the heater statements are
             # no-ops (";") so the Clear Sensor Condensation button still compiles.
