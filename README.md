@@ -31,7 +31,7 @@ There's no active temperature *cooling*: the chamber floats with the room (typic
 - **WS2812 RGB LED** (GPIO8, built-in) — cure-progress indicator at 50% brightness: purple when idle (no program), fades blue→green during active program (by day), solid green when cured, white blink during frost guard (safety); toggled by **Status LED Enable** switch
 - **Device-hosted web UI** at `http://espcure.local`: ESPHome's built-in web app (`web_server` v3) with entities in six groups (Climate & Temperature, Humidity & Dew Point, Cure Programs, Status & Indicators, Setup & Tuning, Diagnostics); no HA required.
 - **Home Assistant integration** through the encrypted native API, with device_class and state_class on all sensors, plus two ready-to-import dashboards.
-- **GitHub Actions CI**: `esphome config` validation plus a full firmware compile of both sensor variants (SHT31 + SHT45) on every PR.
+- **GitHub Actions CI**: `esphome config` validation plus a full firmware compile of both sensor variants (SHT31 + SHT45) on every PR that touches the firmware.
 - OTA updates, fallback WiFi AP
 
 ## Hardware Required
@@ -77,10 +77,10 @@ Full guide (including key generation on both platforms): [`docs/setup.md`](docs/
 | [`docs/setup.md`](docs/setup.md) | Flash guide, HA integration, first-run checklist |
 | [`docs/calibration.md`](docs/calibration.md) | SHT45 offset calibration procedure |
 | [`docs/pid-tuning.md`](docs/pid-tuning.md) | Heat-only PID autotune + tuning log |
-| [`docs/cooling-loop.md`](docs/cooling-loop.md) | Allende self-tuning Peltier cooling loop — how it works, tuning |
+| [`docs/cooling-loop.md`](docs/cooling-loop.md) | Allende self-tuning Peltier cooling loop — how it works, humidity floors, tuning |
 | [`docs/cure-programs.md`](docs/cure-programs.md) | 10-Day Dry cure program, HA automations |
 | [`docs/ha-dashboard.yaml`](docs/ha-dashboard.yaml) | Ready-to-import Lovelace dashboard (5 tabs, no HACS needed) |
-| [`docs/ha-dashboard-mushroom.yaml`](docs/ha-dashboard-mushroom.yaml) | Alternative dashboard built on HACS cards (Mushroom, mini-graph-card, ApexCharts) |
+| [`docs/ha-dashboard-mushroom.yaml`](docs/ha-dashboard-mushroom.yaml) | Alternative dashboard built on HACS cards (Mushroom, mini-graph-card, ApexCharts, Plotly Graph Card, card-mod) |
 | [`docs/display-plan.md`](docs/display-plan.md) | OLED display wiring + TFT upgrade path |
 
 ## License

@@ -37,6 +37,11 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 - [x] **Manual day edits apply within 60 s** (setpoint, or completion at day 10)
 - [x] **Program start/stop survives a power cut** (flash write within ~2 s)
 - [x] **"Over-Temp" Chamber Status**; dry-floor flag evaluated every tick
+- [x] **Completion always leaves the 11.1 °C cure hold** (manual day 10 / outage catch-up used to keep the earlier stage's setpoint)
+- [x] **Safety ceiling 1 °C hysteresis**; heater target capped at 26 °C (below the ceiling)
+- [x] **Fan rule hardened** (NaN duty → 0, NaN bias → 1.0); 2 h average forgets a stale value after 30 min without readings
+- [x] **SHT31 heater pulse actually works** (raw heater commands; `set_heater_enabled()` only applied at boot) — CI compiles it
+- [x] **Fusing reworked** — separate heater / fan-rail / buck fuses, wire sized per fuse on both conductors, thermal-cutoff recommendation
 - [x] Docs + both HA dashboards corrected (bias meaning, low-RH alarms, OLED paging, pins, wire gauges)
 
 ### v1.5.0 – v1.6.1 Shipped
@@ -53,7 +58,7 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 - [x] Status LED Enable switch (single on/off control)
 - [x] Selectable chamber sensor (SHT31/SHT45 via `sht_platform` substitution)
 - [x] CI matrix compile (both sensor variants validated on PRs)
-- [x] Clear Sensor Condensation button (real heater call on SHT31, no-op refresh on SHT45)
+- [x] Clear Sensor Condensation button (real heater pulse on SHT31 via raw heater commands since v1.7.0, no-op refresh on SHT45)
 - [x] Firmware version reporting (device info + boot logs)
 - [x] Web UI declutter (6 sorting groups; VPD + Humidity Control Mode hidden)
 - [x] Dew Point as only user-selectable humidity mode (VPD internal/hidden)
@@ -96,7 +101,8 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 > - ~~Verify each SSR-40 DD triggers reliably at 3.3 V~~ ✅ **verified on the reference unit (2026-07)** — all three SSRs trigger reliably at 3.3 V, no NPN driver needed. Still re-verify on any new build (see `docs/hardware.md`)
 > - Confirm the hot-side fan energizes the instant the Peltier turns on (shared fan rail)
 > - Verify a time source syncs — HA time or SNTP; either one keeps the clock valid (drives the epoch-anchored cure-program day advancement)
-> - **Validate the v1.7.0 soft humidity floor on real hardware** — on a warm day (chamber > ~20 °C during the cure hold), check that Dew Point Target rises above the setpoint and RH holds near floor + 3 % without Peltier full-on/off swings (the behaviour so far is simulation-validated only)
+> - **Validate the v1.7.0 soft humidity floor on real hardware** — on a warm day (chamber > ~20 °C during the cure hold), check that Dew Point Target rises above the setpoint and RH holds near floor + 3 % without Peltier full-on/off swings (the behaviour so far is simulation-validated only). Also count Peltier on/off cycles from the Peltier Duty history: the simulation shows ~4–5 per hour while the soft floor regulates (the normal Allende rhythm, but ~4× v1.6.1's count in a warm room, where v1.6.1 sat in long hard-floor lockouts instead)
+> - **Re-check the fusing on the reference unit** against the v1.7.0 table in `docs/hardware.md` (heater and fan rail on separate fuses, buck input fused, wire gauges); measure the TEC branch current at a cold start and confirm the 15 A fuse is ≥ 125 % of it; consider fitting the recommended hot-side thermal cutoffs
 
 ---
 
@@ -123,7 +129,7 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 
 ## 🟡 Known Bugs / Cleanups
 
-- [x] **Clear Sensor Condensation button** — heater statements come from the `sht_heater_on`/`sht_heater_off` substitutions: a real `set_heater_enabled()` pulse on the SHT31, a no-op fresh reading on the SHT45 (no on-demand heater API). CI compiles both variants.
+- [x] **Clear Sensor Condensation button** — heater statements come from the `sht_heater_on`/`sht_heater_off` substitutions: on the SHT31 the raw heater enable/disable commands (`write_command(0x306D / 0x3066)`; v1.7.0 — `set_heater_enabled()` only applied at boot, so earlier versions never actually pulsed it), a no-op fresh reading on the SHT45 (no on-demand heater API). CI compiles both variants with their own heater statements. Not yet verified on SHT31 hardware.
 - [x] **PID autotune on a heat-only loop** — changed `negative_output: -1.0` → `0.0` so the relay test oscillates between heater full-on and heater off, matching production reality. Updated `docs/pid-tuning.md` with heat-only timing expectations and a preference for manual tuning.
 
 ---
@@ -131,6 +137,8 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 ## 🟢 Documentation
 
 - [ ] Wiring photo guide (reference photos for each SSR connection)
+- [ ] Draw the fuses (main, Peltier, heater, fan rail, buck) in `docs/wiring_power.png` — edit `docs/wiring_diagrams.py` and re-render; the diagram currently carries a "fuses not drawn" note
+- [ ] Verify the SHT31 Clear Sensor Condensation heater pulse on real SHT31 hardware (v1.7.0 sends the raw `0x306D`/`0x3066` commands; compile-tested only — the reference unit runs an SHT45)
 - [ ] Video walkthrough of web UI and HA dashboard
 - [x] GitHub Actions CI — `.github/workflows/validate.yml` runs `esphome config` + compiles both sensor variants on PRs
 - [x] Changelog — `CHANGELOG.md`
@@ -150,3 +158,4 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 - SSR-40 DD control voltage is at the minimum spec (3.3 V = 3 V min) — verified reliable on the reference unit; still verify each SSR on any new build before final install
 - Humidity control is downward-only (Peltier condensation); there is no humidifier in this build
 - Temperature has no active cooling (heat-only PID) — the chamber floats (typically ~17–19 °C); the `max_chamber_temp` ceiling is the only forced-cooling path
+- In a room hotter than the ceiling, the ceiling still cycles the TECs on and off (now with 1 °C hysteresis, so far less often); EspCure isn't designed to hold a chamber below a room that warm

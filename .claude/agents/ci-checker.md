@@ -39,12 +39,12 @@ Also verify `secrets.yaml.example` contains a stub for every `!secret` key used 
 ### Safety invariants (hard fail)
 | Invariant | Check |
 |---|---|
-| Peltier output | `ledc` 15 Hz; single writer (no climate `cool_output`) |
+| Peltier output | `ledc` 15 Hz; written only by the 20 s Allende lambda + the 60 s frost-guard lambda (no climate `cool_output`) |
 | Heater output | `ledc` 15 Hz; PID `heat_output` |
-| Fan on with Peltier | Fan commanded ON in same lambda as any nonzero Peltier `set_level()` |
+| Fan on with Peltier | Fan commanded ON in same lambda as any nonzero Peltier `set_level()`; sub-1 % / NaN duty rounded to 0 first |
 | Frost guard | Forces Peltier off below `min_chamber_temp`; heater keeps running |
-| High-temp ceiling | `max_chamber_temp` present, forces Peltier on above limit |
-| Program day counters | 10-day ≤ 10 |
+| High-temp ceiling | `max_chamber_temp` present, forces Peltier on above limit (`overtemp_active` latch, 1 °C hysteresis); climate target capped below it |
+| Program day counters | 10-day ≤ 10; completion writes the 11.1 °C cure hold |
 
 ### Documentation sync (soft warning)
 - If `climate.pid` kp/ki/kd changed → warn if `docs/pid-tuning.md` not in diff

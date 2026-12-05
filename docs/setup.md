@@ -176,7 +176,7 @@ If you wired an SSD1306 OLED to GPIO21/22 (see `docs/display-plan.md`), it start
 
 ### Import the dashboard
 
-A complete 5-tab Lovelace dashboard is at `docs/ha-dashboard.yaml` and needs no extra cards. If you use HACS, `docs/ha-dashboard-mushroom.yaml` is an alternative built on Mushroom, mini-graph-card and ApexCharts (install those first).
+A complete 5-tab Lovelace dashboard is at `docs/ha-dashboard.yaml` and needs no extra cards. If you use HACS, `docs/ha-dashboard-mushroom.yaml` is an alternative built on five HACS frontend cards; install them first: Mushroom, mini-graph-card, ApexCharts card, Plotly Graph Card and card-mod.
 
 1. **Settings → Dashboards → Add Dashboard**
 2. Give it a name (e.g. "EspCure"), toggle **Show in sidebar**

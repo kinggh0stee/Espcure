@@ -22,7 +22,7 @@ The Peltier is driven by **Dew Point** control — the only user-selectable humi
 
 ## Built-in Program
 
-One automated cure program is available. Time sync is preferred but not required — the program self-heals missed ticks and operates with SNTP fallback.
+One automated cure program is available. It needs a valid clock to advance: Home Assistant time or internet time (SNTP), either one. Without a clock the program waits at day 0 (15.6 °C) until one becomes available, then self-heals any missed ticks.
 
 ### 10-Day Dry Program
 
@@ -63,6 +63,8 @@ Days are true 24-hour periods from program start, not calendar-midnight boundari
 
 - that day's dew-point setpoint is applied (for example, jumping to day 6 switches to the 11.1 °C cure hold), and
 - setting day 10 completes the program (switch off, LED solid green).
+
+However it finishes (naturally, by a manual day 10, or by catching up after an outage past day 10), completion leaves the **11.1 °C cure hold** active, with Dew Point mode still ON. The chamber keeps holding cure conditions until you change the setpoint.
 
 Before v1.7.0 the new setpoint waited for the next day boundary, up to 24 h later. An edit made before the clock is valid is applied once it is. Edits while the program is off are ignored: switching the program on always starts at day 0.
 
@@ -112,7 +114,7 @@ The dew-point setpoint schedule keeps advancing while either floor is active. On
 
 ### Safety Ceiling (Max Chamber Temp)
 
-If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand. This gives temperature an emergency way down. Chamber Status shows **Over-Temp**. Adjust it from 22 to 32 °C with the **Max Chamber Temperature** number entity. It doesn't normally activate at 17–19 °C.
+If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand, until the chamber is 1 °C below the ceiling. This gives temperature an emergency way down. Chamber Status shows **Over-Temp**. Adjust it from 22 to 32 °C with the **Max Chamber Temperature** number entity. It doesn't normally activate at 17–19 °C. The heater target is capped at 26 °C so it can't fight the default ceiling; if you lower the ceiling, keep the target below it.
 
 ---
 

@@ -61,9 +61,14 @@ Both the SHT31 and SHT45 have a built-in resistive heater for evaporating conden
 
 If the humidity reading pegs near 100 % after a rapid temperature drop (condensation on the sensor face), press the **Clear Sensor Condensation** button in HA or the device web UI.
 
-The button works on whichever sensor is selected, via the `sht_heater_on`/`sht_heater_off` substitutions. On the **SHT31** (`sht3xd`) it pulses the real on-chip heater (`set_heater_enabled(true/false)`) for one measurement cycle, then takes a clean reading. The **SHT45** (`sht4x`) has **no on-demand heater API** — its heater is config-time only — so on the SHT45 the substitutions are no-ops (`";"`) and the button simply forces a fresh reading. (The firmware ships with the SHT45 active.)
+The button works on whichever sensor is selected, via the `sht_heater_on`/`sht_heater_off` substitutions:
 
-Avoid pressing the button repeatedly — the heater temporarily biases both temperature and RH upward, and the effect clears within one update cycle after it's disabled.
+- On the **SHT31** (`sht3xd`) it pulses the on-chip heater for about a second, then takes a fresh reading. It sends the sensor's heater enable/disable commands (`0x306D` / `0x3066`) directly, because ESPHome's `set_heater_enabled()` only takes effect at boot.
+- The **SHT45** (`sht4x`) has **no on-demand heater API**: its heater is config-time only. On the SHT45 the substitutions are no-ops (`";"`) and the button simply forces a fresh reading.
+
+The firmware ships with the SHT45 active.
+
+Avoid pressing the button repeatedly. On the SHT31 the heater briefly makes the sensor read warm and dry (temperature up, RH down) until the next update cycle. While that lasts, the cooling loop can briefly see a dry-floor trip.
 
 ---
 

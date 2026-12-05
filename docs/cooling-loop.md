@@ -13,13 +13,14 @@ Earlier versions used an on/off (bang-bang) loop: run the TEC at full power abov
 The loop runs every 20 seconds. Each tick first refreshes three pieces of state that never touch the Peltier directly:
 
 - **The hard dry-floor flag.** It sets when RH falls below `Min Chamber RH (Dry Floor)` and clears above floor + 3 %. It is evaluated every tick, so Chamber Status stays accurate even while a higher-priority guard owns the Peltier.
-- **A 2-hour moving average of chamber temperature.** It is seeded from the first valid reading after boot.
+- **A 2-hour moving average of chamber temperature.** It is seeded from the first valid reading after boot. After 30 minutes with no valid reading it is dropped and re-seeded from the next one, so a long sensor fault can't leave it hours out of date.
 - **The effective dew-point target.** This is the setpoint, raised by the soft floor when needed.
+- **The over-temp latch.** It sets when the chamber goes above `Max Chamber Temperature` and clears only once it is 1 °C below it, or when the reading is lost.
 
 Then the priority chain runs, and the first matching step wins:
 
 1. **Frost guard**: chamber below the frost floor (default 4 °C), so the Peltier is forced OFF.
-2. **High-temp safety ceiling**: chamber above `Max Chamber Temperature` (default 27 °C), so the Peltier is forced to 100 % with the fan ON. Chamber Status shows **Over-Temp**. This beats the dry floor, because the heat-only PID cannot cool.
+2. **High-temp safety ceiling**: while the over-temp latch is set, the Peltier is forced to 100 % with the fan ON. That is from above `Max Chamber Temperature` (default 27 °C) until the chamber is 1 °C below it. Chamber Status shows **Over-Temp**. This beats the dry floor, because the heat-only PID cannot cool. The 1 °C hysteresis keeps a hot room from flipping the TECs between 100 % and off every few minutes.
 3. **Mode gate**: Dew Point mode is OFF, so the Peltier is OFF.
 4. **Sensor fault**: the dew point is invalid (NaN), so the Peltier is OFF.
 5. **Hard dry floor**: the dry-floor flag is set, so the Peltier is OFF until RH recovers.
@@ -45,7 +46,7 @@ output = (0.5 + error × gain) × bias                  clamped to 0–100 %
 
 **Satisfied cutoff:** once the dew point is more than one deadband **below** the target (already dry enough), the output is forced to 0 %. See [Satisfied cutoff](#satisfied-cutoff).
 
-**No sub-1 % duty:** an output below 1 % is rounded down to 0. Every nonzero duty therefore has the fan commanded ON in the same pass (hot-side airflow).
+**No sub-1 % duty:** an output below 1 % is rounded down to 0, and so is an invalid (NaN) output. Every nonzero duty therefore has the fan commanded ON in the same pass (hot-side airflow). If the stored bias is ever invalid, it resets to 1.0.
 
 ## Humidity floors
 
@@ -65,7 +66,14 @@ The 10-Day Dry program's dew-point targets were designed for a chamber at about 
 
 With the default floor, the soft floor starts raising the target above about **19.6 °C** during the cure hold and above about **20.8 °C** during the dry hold. At the 60 % maximum (soft floor 63 %), it starts above about 18.3 °C and 19.4 °C.
 
-**Why the 2-hour average, not the live temperature?** The Peltier cools the chamber as it dehumidifies. A target computed from the live temperature drops the moment the Peltier runs, which asks for even more cooling. In simulation that feedback swung the Peltier between full-on and off, and RH dipped below the hard floor several times a day: no better than having no soft floor. The average follows real changes in the room without reacting to the Peltier's own minute-to-minute effect. With it, a 22.5 °C room held RH at 57.9 ± 0.1 % with no hard-floor trips. The cost is that after a fast warm-up the target takes an hour or two to catch up, and the hard floor covers that gap.
+**Why the 2-hour average, not the live temperature?** The Peltier cools the chamber as it dehumidifies. A target computed from the live temperature drops the moment the Peltier runs, which asks for even more cooling. In simulation that feedback swung the Peltier between full-on and off, and RH dipped below the hard floor several times a day: no better than having no soft floor. The average follows real changes in the room without reacting to the Peltier's own minute-to-minute effect. With it, a 22.5 °C room held RH at 57.9 ± 0.1 % with no hard-floor trips.
+
+The cost is lag in both directions:
+
+- **After a fast warm-up**, the target takes an hour or two to catch up, and the hard floor covers that gap.
+- **After a fast cool-down**, the raised target lingers for 2–3 hours. The chamber stays a little wetter than the setpoint until the average catches up. Simulated wet-side peaks stayed within a point of v1.6.1.
+
+Don't try to shorten either lag with a faster average: that brings the Peltier-to-target feedback back.
 
 **Hard floor (backstop).** If RH still falls **below the floor itself**, the Peltier is forced OFF (Chamber Status **Dry Floor**) and the bias is frozen until RH climbs back above floor + 3 %. This also catches drying the Peltier didn't cause, such as a leaky door or a dry room.
 

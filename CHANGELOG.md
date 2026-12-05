@@ -23,15 +23,26 @@ All notable changes to EspCure are documented here.
 
 ### Changed
 - **Manual "10-Day Program Day" edits now take effect within 60 s.** Setting day N still re-anchors the schedule (as if the run had started N days ago). It now also applies that day's dew-point setpoint straight away, and setting day 10 completes the program. Previously the new setpoint waited for the next day boundary, up to 24 h later. An edit made before the clock is valid is applied once it is.
+- **The high-temp safety ceiling now has 1 °C of hysteresis.** It forces the Peltier on above Max Chamber Temperature and lets go only once the chamber is 1 °C below it. Previously it let go the moment the chamber dipped under the ceiling, so a hot room flipped the TECs between 100 % and off every few minutes.
+- **The heater's target temperature is capped at 26 °C** (was ESPHome's default 30 °C), below the default 27 °C ceiling, so the heater can't be set to fight the Peltier the ceiling forces on.
+- **The 2-hour temperature average is dropped after 30 minutes without a valid reading** and re-seeded from the next one, so a long sensor fault can't leave the soft floor working from an hours-old temperature.
 - **Dew Point Error** is now measured against the Dew Point Target (what the loop acts on) instead of the raw setpoint. The two are identical unless the soft floor is active.
 - **The dry-floor flag is evaluated on every 20 s tick**, ahead of the frost, ceiling and mode guards, so the flag and Chamber Status stay accurate while another guard owns the Peltier.
 - **Peltier duty below 1 % is rounded to 0.** Every nonzero TEC duty now has the fan commanded on in the same pass. Previously a duty under 1 % drove the TEC without the fan.
 - **10-Day Program Status / OLED page 3:** the ramp phase reads `Ramp to 12.2°C` (was `Ramp→12.2°C`); see Fixed.
-- **CI:** GitHub Actions moved to their Node 24 majors (`checkout@v5`, `setup-python@v6`, `cache@v5`), and the ESPHome Validate workflow can now be run by hand (`workflow_dispatch`).
+- **CI:**
+  - GitHub Actions moved to Node 24 majors (`checkout@v7`, `setup-python@v7`, `cache@v6`).
+  - The ESPHome Validate workflow can now be run by hand (`workflow_dispatch`).
+  - The SHT31 build now compiles the SHT31's real heater statements; it used to compile the SHT45 no-ops.
 - **Docs:** `docs/cooling-loop.md` rewritten. It covers the soft and hard floors, an RH-versus-temperature table, what the Cool Bias actually means, and when (rarely) to touch gain, deadband or the bias reset.
 - Project tooling: sub-agent model pins replaced with tier aliases; the project permission list no longer pre-approves flashing (`esphome run`) and installs from `requirements.txt` only.
 
 ### Fixed
+- **Finishing the program early left the wrong humidity setpoint.**
+  - A manual "day 10", or catching up past day 10 after an outage, completed the program (LED "cured") but kept the stage it jumped from. Jumping from day 0 left a 15.6 °C dew point, about 90 % RH at 17.2 °C; an outage from day 4 left 12.2 °C.
+  - Completion now always leaves the 11.1 °C cure hold, as a natural finish does.
+- **SHT31: Clear Sensor Condensation never actually pulsed the heater.** ESPHome's `set_heater_enabled()` only stores a flag that the driver sends once at boot. The SHT31 heater statements now send the sensor's heater enable/disable commands (`0x306D` / `0x3066`) directly. This is compile-tested in CI but not yet hardware-tested. SHT45 behavior is unchanged: a fresh reading only.
+- **The fan rule now holds even for an invalid output.** An invalid (NaN) Peltier duty is treated as 0, and an invalid stored Cool Bias resets to 1.0. Before, a NaN could slip past the sub-1 % check, skip the fan command and reach the output. It could not happen in practice; this is hardening.
 - **Stopping the 10-Day Dry program could be undone by a power cut.** The program switch and its start anchor are restored values, written to flash in 5-minute batches. A power cut within 5 minutes of stopping a run restored "ON + anchor", and the boot-restore guard then resumed the run you had stopped. Starting or stopping (and any re-anchor) now writes to flash within about 2 s.
 - **The dry-floor flag could go stale.** It was only evaluated after the frost, ceiling and mode guards, so while one of them held the Peltier, Chamber Status could keep showing "Dry Floor" after RH recovered, or miss a real dry floor.
 - **OLED page 3 drew an empty box during the ramp days.** The status text used `→`, which the OLED's Roboto font doesn't contain; ESPHome also logged a warning on every 5 s refresh.
@@ -45,12 +56,18 @@ All notable changes to EspCure are documented here.
   - **Display:** ESP32-C6 flash pins are GPIO24–30 (not 12–17); the TFT example's SCK moved off strapping pin GPIO4.
   - **Hardware:**
     - The SHT45 has no on-demand heater, so its Clear Sensor Condensation button only takes a fresh reading.
-    - Wire gauges are now matched to the fuse ratings: 18 AWG is fine for the 5 A branch but not for the 15 A Peltier branch or the main feed.
+    - **Fusing reworked.** The heater and the fan rail shared one 5 A fuse, already 90–100 % loaded before the heater's cold-start surge. If it blew, the fans died while the TECs, on their own branch, kept running with no hot-side airflow. They now have separate fuses (7.5 A heater, 2 A fans), and the buck converter input gets its own 1–2 A fuse.
+    - The main fuse is sized for its feed wire and the running load, wire sizes cover both conductors of every run, and builders are told to measure the TEC current.
+    - A normally-closed thermal cutoff on each TEC heatsink is recommended (new BOM row), and the power diagram now notes that it doesn't draw the fuses.
+    - Wire gauges are now matched to the fuse ratings: 18 AWG is fine for the fan rail and signals, but not for the 15 A Peltier branch or the main feed.
     - The 100 W PSU example was dropped, since it can't run both TECs and the heater.
+  - **Calibration:** the SHT31 heater pulse makes the sensor read warm and **dry** (RH down), not "temperature and RH up".
+  - **Cure programs:** the program needs a valid clock (HA or SNTP) to advance; it was described as "preferred but not required".
+  - **Setup / README / CLAUDE.md:** the Mushroom dashboard needs five HACS cards (Plotly Graph Card and card-mod were missing from the lists).
   - **PID tuning:** the 17.2 °C default replaces stale 15.6 °C references; heat-only autotune needs the chamber to cool below the target on its own.
-  - **README:** the web UI is ESPHome's Lit-based app (not React); CI compiles both sensor variants.
+  - **README:** the web UI is ESPHome's Lit-based app (not React); CI compiles both sensor variants on PRs that touch the firmware.
 - **Changelog:**
-  - The Deadband-rename entry (v1.5.0, below) wrongly claimed the HA entity ID was unchanged; corrected with a migration note.
+  - The Deadband-rename entry (in the v1.6.1 notes below) wrongly claimed the HA entity ID was unchanged; corrected with a migration note.
   - The v1.6.1 notes understated the "Day 11/10" window and misdescribed Cool Bias; corrected inline.
 - `docs/hardware.md` no longer refers to the hidden VPD loop.
 

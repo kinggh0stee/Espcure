@@ -57,7 +57,7 @@ Invoke me after:
 
 ### 6. ESPHome-specific gotchas
 - [ ] `framework: type: esp-idf` unchanged (ESP32-C6 is not Arduino-compatible)
-- [ ] Cure-program day advancement is epoch-anchored (60 s interval); time resolution prefers `ha_time` with `sntp_time` fallback — no midnight cron
+- [ ] Cure-program day advancement is epoch-anchored (60 s interval) against the system clock, which `ha_time` and `sntp_time` both set (either keeps it valid) — no midnight cron; completion always leaves the 11.1 °C cure hold
 - [ ] `restore_value: true` on all globals that must survive reboots
 - [ ] Dew-point formula uses Magnus approximation from SHT45 T + RH — not a direct sensor
 
