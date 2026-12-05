@@ -57,22 +57,34 @@ views:
             min: 0
             max: 30
             needle: true
+            # Yellow from 20 °C: warm enough that the soft humidity floor is
+            # raising the dew-point target (docs/cooling-loop.md).
             severity:
               green: 4
-              yellow: 22
+              yellow: 20
               red: 26
             unit: "°C"
 
+          # RH alarms on BOTH sides: below the 55 % dry floor (over-drying) is as
+          # bad for a cure as the high end. Low side tracks the default floor --
+          # adjust if you change Min Chamber RH.
           - type: gauge
             entity: sensor.espcure_chamber_humidity
             name: RH
             min: 40
             max: 95
             needle: true
-            severity:
-              green: 58
-              yellow: 75
-              red: 83
+            segments:
+              - from: 0
+                color: "#db4437"    # below the dry floor
+              - from: 55
+                color: "#ffa600"    # between the hard (55 %) and soft (58 %) floors
+              - from: 58
+                color: "#43a047"    # cure / dry range
+              - from: 75
+                color: "#ffa600"
+              - from: 83
+                color: "#db4437"
             unit: "%"
 
           - type: gauge
@@ -94,6 +106,13 @@ views:
             entity: sensor.espcure_dew_point
             name: Dew Point
             icon: mdi:thermometer-water
+
+          # The target the Peltier loop is chasing: the Dew Point Setpoint, or
+          # higher when the soft humidity floor is holding a warm chamber up.
+          - type: entity
+            entity: sensor.espcure_dew_point_target
+            name: DP Target
+            icon: mdi:target-variant
 
           - type: entity
             entity: binary_sensor.espcure_frost_floor_active
@@ -120,7 +139,7 @@ views:
               - entity: binary_sensor.espcure_frost_floor_active
                 name: Frost Floor Active
               - entity: number.espcure_min_chamber_rh_dry_floor
-                name: Humidity Floor (%)
+                name: Dry Floor (%) — soft floor = +3 %
               - entity: sensor.espcure_peltier_dehumidify_duty
                 name: Peltier Duty
               - entity: sensor.espcure_pid_heat_output
@@ -136,6 +155,8 @@ views:
             name: Temp °C
           - entity: sensor.espcure_dew_point
             name: Dew Point °C
+          - entity: sensor.espcure_dew_point_target
+            name: DP Target °C
 
       # ── Humidity history ──────────────────────────────────────────────────
       - type: history-graph
@@ -155,6 +176,8 @@ views:
             name: Temp °C
           - entity: sensor.espcure_dew_point
             name: Dew Point °C
+          - entity: sensor.espcure_dew_point_target
+            name: DP Target °C
 
 
   # ── Programs & Control ────────────────────────────────────────────────────
@@ -253,7 +276,13 @@ views:
           - **Frost guard** monitors chamber *air* temperature and forces the Peltier
             off below the floor. If ice forms on the Peltier fins, raise the Frost Floor.
           - **Max Chamber Temp** forces the Peltier on above the ceiling — the only
-            active cooling path in heat-only temperature control.
+            active cooling path in heat-only temperature control. Chamber Status
+            shows **Over-Temp** while it does.
+          - **Dry floor**: a warm chamber turns the same dew point into drier air,
+            so the loop raises its dew-point target to hold RH at the floor + 3 %
+            (soft floor), and suspends the Peltier outright below the floor itself
+            (Chamber Status **Dry Floor**). EspCure has no humidifier — the floors
+            can only stop drying.
 
 
   # ── PID Tuning ─────────────────────────────────────────────────────────────
@@ -286,12 +315,16 @@ views:
         icon: mdi:snowflake-thermometer
         entities:
           - entity: number.espcure_cool_gain_allende
-            name: Cool Gain — duty per °C of error
+            name: Cool Gain (1/°C)
           - entity: number.espcure_dew_point_deadband
             name: Dew Point Deadband
+          - entity: number.espcure_min_chamber_rh_dry_floor
+            name: Dry Floor (%) — soft floor = +3 %
           - type: divider
+          - entity: sensor.espcure_dew_point_target
+            name: Dew Point Target (setpoint or soft floor)
           - entity: sensor.espcure_cool_bias_allende
-            name: Cool Bias (learned — ~1.0 is healthy)
+            name: Cool Bias (learned — ≈ 2× the duty needed)
           - entity: sensor.espcure_peltier_dehumidify_duty
             name: Peltier Duty
           - type: divider
@@ -299,7 +332,7 @@ views:
             name: Reset Cool Bias to 1.0
             action_name: Reset
           - type: section
-            label: "Bias pinned at 0 or 3 → adjust gain/deadband (docs/cooling-loop.md)"
+            label: "Bias 3 = over capacity (normal on day 1) · 0 = drying on its own · gain fixes neither"
 
       # ── PID state ─────────────────────────────────────────────────────────
       - type: entities
@@ -371,7 +404,9 @@ views:
         icon: mdi:thermometer-lines
         entities:
           - entity: sensor.espcure_dew_point_error
-            name: Dew Point Error (vs setpoint)
+            name: Dew Point Error (vs target)
+          - entity: sensor.espcure_dew_point_target
+            name: Dew Point Target (°C)
           - type: divider
           - entity: sensor.espcure_chamber_temperature
             name: Chamber Temp (°C)

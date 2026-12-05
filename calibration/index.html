@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -944,14 +944,15 @@
 </ol>
 <p>Example: Reference = 20.0 °C, ESPCure reading = 20.2 °C → offset = −0.2 °C</p>
 <h3 id="apply-the-offset">Apply the offset<a class="headerlink" href="#apply-the-offset" title="Permanent link">&para;</a></h3>
-<p>Edit <code>espcure.yaml</code> under the SHT45 sensor block:</p>
+<p>Edit <code>espcure.yaml</code> under the SHT45 sensor block. <strong>Change only the <code>offset</code> value.</strong> Keep the <code>timeout</code> line below it: it is a safety filter that makes a dead or disconnected sensor read "unknown" after 95 s, so everything fails safe instead of acting on a frozen reading.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">sensor</span><span class="p">:</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sht4x</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${sht_platform}</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">temperature</span><span class="p">:</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">      </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">chamber_temp</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">      </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"Chamber</span><span class="nv"> </span><span class="s">Temperature"</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">      </span><span class="nt">filters</span><span class="p">:</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">offset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-0.2</span><span class="w">   </span><span class="c1"># adjust to your measured value</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">95s</span><span class="w">   </span><span class="c1"># SAFETY: keep -- a dead sensor must read NaN, not freeze</span>
 </code></pre></div>
 <p>Re-flash with <code>esphome run espcure.yaml</code> or adjust at runtime and reflash once confirmed.</p>
 <hr />
@@ -985,15 +986,26 @@
 <li>Place the slurry and the SHT45 in a sealed container — do not let moisture contact the sensor directly.</li>
 <li>Let equilibrate for 2 hours at a stable room temperature.</li>
 <li>Compare ESPCure reading to the reference RH value.</li>
-<li>Apply <code>offset</code> in the humidity <code>filters</code> block the same way as temperature.</li>
+<li>Apply <code>offset</code> in the humidity <code>filters</code> block the same way as temperature. Change only the offset value and keep the <code>- timeout: 95s</code> safety line under it:</li>
 </ol>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="w">    </span><span class="nt">humidity</span><span class="p">:</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">      </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">chamber_rh</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">      </span><span class="nt">filters</span><span class="p">:</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">offset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span><span class="w">    </span><span class="c1"># adjust to your measured value</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">95s</span><span class="w">   </span><span class="c1"># SAFETY: keep</span>
+</code></pre></div>
 <p>For most users, a 0–1.5 % offset is sufficient.</p>
 <hr />
 <h2 id="on-chip-heater-clear-sensor-condensation">On-Chip Heater (Clear Sensor Condensation)<a class="headerlink" href="#on-chip-heater-clear-sensor-condensation" title="Permanent link">&para;</a></h2>
 <p>Both the SHT31 and SHT45 have a built-in resistive heater for evaporating condensation off the sensing element. It is <strong>off during normal operation</strong> so it never biases readings.</p>
 <p>If the humidity reading pegs near 100 % after a rapid temperature drop (condensation on the sensor face), press the <strong>Clear Sensor Condensation</strong> button in HA or the device web UI.</p>
-<p>The button works on whichever sensor is selected, via the <code>sht_heater_on</code>/<code>sht_heater_off</code> substitutions. On the <strong>SHT31</strong> (<code>sht3xd</code>) it pulses the real on-chip heater (<code>set_heater_enabled(true/false)</code>) for one measurement cycle, then takes a clean reading. The <strong>SHT45</strong> (<code>sht4x</code>) has <strong>no on-demand heater API</strong> — its heater is config-time only — so on the SHT45 the substitutions are no-ops (<code>";"</code>) and the button simply forces a fresh reading. (The firmware ships with the SHT45 active.)</p>
-<p>Avoid pressing the button repeatedly — the heater temporarily biases both temperature and RH upward, and the effect clears within one update cycle after it's disabled.</p>
+<p>The button works on whichever sensor is selected, via the <code>sht_heater_on</code>/<code>sht_heater_off</code> substitutions:</p>
+<ul>
+<li>On the <strong>SHT31</strong> (<code>sht3xd</code>) it pulses the on-chip heater for about a second, then takes a fresh reading. It sends the sensor's heater enable/disable commands (<code>0x306D</code> / <code>0x3066</code>) directly, because ESPHome's <code>set_heater_enabled()</code> only takes effect at boot.</li>
+<li>The <strong>SHT45</strong> (<code>sht4x</code>) has <strong>no on-demand heater API</strong>: its heater is config-time only. On the SHT45 the substitutions are no-ops (<code>";"</code>) and the button simply forces a fresh reading.</li>
+</ul>
+<p>The firmware ships with the SHT45 active.</p>
+<p>Avoid pressing the button repeatedly. On the SHT31 the heater briefly makes the sensor read warm and dry (temperature up, RH down) until the next update cycle. While that lasts, the cooling loop can briefly see a dry-floor trip.</p>
 <hr />
 <h2 id="dew-point-accuracy">Dew Point Accuracy<a class="headerlink" href="#dew-point-accuracy" title="Permanent link">&para;</a></h2>
 <p>Dew point is derived from temperature + RH via the Magnus formula (no separate sensor). Combined uncertainty after calibration is approximately ±0.3–0.5 °C. This is sufficient for Cannatrol-style control (Dew Point Deadband defaults to ±0.1 °C).</p>
@@ -1145,10 +1157,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

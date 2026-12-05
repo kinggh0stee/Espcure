@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -636,7 +636,18 @@
   <a href="#how-it-works" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
+        How it works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#humidity-floors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Humidity floors
       
     </span>
   </a>
@@ -667,10 +678,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#gain-adjustment-start-conservative" class="md-nav__link">
+  <a href="#gain" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Gain Adjustment (Start Conservative)
+        Gain
       
     </span>
   </a>
@@ -678,10 +689,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#deadband-tuning-advanced" class="md-nav__link">
+  <a href="#deadband" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Deadband Tuning (Advanced)
+        Deadband
       
     </span>
   </a>
@@ -692,7 +703,7 @@
   <a href="#manual-bias-reset" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Manual Bias Reset
+        Manual bias reset
       
     </span>
   </a>
@@ -708,7 +719,7 @@
   <a href="#satisfied-cutoff" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Satisfied Cutoff
+        Satisfied cutoff
       
     </span>
   </a>
@@ -829,7 +840,18 @@
   <a href="#how-it-works" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How It Works
+        How it works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#humidity-floors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Humidity floors
       
     </span>
   </a>
@@ -860,10 +882,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#gain-adjustment-start-conservative" class="md-nav__link">
+  <a href="#gain" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Gain Adjustment (Start Conservative)
+        Gain
       
     </span>
   </a>
@@ -871,10 +893,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#deadband-tuning-advanced" class="md-nav__link">
+  <a href="#deadband" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Deadband Tuning (Advanced)
+        Deadband
       
     </span>
   </a>
@@ -885,7 +907,7 @@
   <a href="#manual-bias-reset" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Manual Bias Reset
+        Manual bias reset
       
     </span>
   </a>
@@ -901,7 +923,7 @@
   <a href="#satisfied-cutoff" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Satisfied Cutoff
+        Satisfied cutoff
       
     </span>
   </a>
@@ -940,110 +962,208 @@
 
 
 <h1 id="peltier-cooling-loop">Peltier Cooling Loop<a class="headerlink" href="#peltier-cooling-loop" title="Permanent link">&para;</a></h1>
-<p>The Peltier (TEC) dehumidification loop is a <strong>self-tuning proportional controller with adaptive bias</strong>. It is separate from the temperature PID; it chases the dew-point setpoint autonomously, learning the chamber's steady-state offset over time so users rarely need to adjust it.</p>
+<p>The Peltier (TEC) dehumidification loop is a <strong>self-tuning proportional controller with adaptive bias</strong> (the Allende method). It is separate from the temperature PID. It chases a dew-point target on its own and learns the duty the chamber needs, so you rarely have to adjust it.</p>
+<p>The target is normally the <strong>Dew Point Setpoint</strong>. When the chamber is warm, the <strong>soft humidity floor</strong> raises it (see <a href="#humidity-floors">Humidity floors</a> below). The live value is shown as the <strong>Dew Point Target</strong> sensor, and on the OLED as <code>SP</code>, with a <code>*</code> when it has been raised.</p>
 <h2 id="why-allende">Why Allende?<a class="headerlink" href="#why-allende" title="Permanent link">&para;</a></h2>
-<p>Previous versions used a simple on/off (bang-bang) loop: if dew point was above setpoint, turn on; below setpoint, turn off. Bang-bang works but wastes power running the TEC at full duty when partial duty would hold setpoint just as well. The Allende method replaces this with <strong>continuous duty 0–100%</strong> and <strong>adaptive bias learning</strong> — the controller self-tunes its steady-state operating point, so you set it and mostly forget it.</p>
-<h2 id="how-it-works">How It Works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
-<p>The loop runs every 20 seconds (vs. the old 30 s bang-bang) with the following priority chain:</p>
+<p>Earlier versions used an on/off (bang-bang) loop: run the TEC at full power above setpoint and switch it off below. That works, but it wastes power at full duty when partial duty would hold the setpoint just as well. The Allende method runs the TEC at <strong>continuous duty from 0 to 100 %</strong> and <strong>learns its own operating point</strong>, so you can set it and mostly forget it.</p>
+<h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<p>The loop runs every 20 seconds. Each tick first refreshes four pieces of state that never touch the Peltier directly:</p>
+<ul>
+<li><strong>The hard dry-floor flag.</strong> It sets when RH falls below <code>Min Chamber RH (Dry Floor)</code> and clears above floor + 3 %. It is evaluated every tick, so Chamber Status stays accurate even while a higher-priority guard owns the Peltier.</li>
+<li><strong>A 2-hour moving average of chamber temperature.</strong> It is seeded from the first valid reading after boot. After 30 minutes with no valid reading it is dropped and re-seeded from the next one, so a long sensor fault can't leave it hours out of date.</li>
+<li><strong>The effective dew-point target.</strong> This is the setpoint, raised by the soft floor when needed.</li>
+<li><strong>The over-temp latch.</strong> It sets when the chamber goes above <code>Max Chamber Temperature</code> and clears only once it is 1 °C below it, or when the reading is lost.</li>
+</ul>
+<p>Then the priority chain runs, and the first matching step wins:</p>
 <ol>
-<li><strong>Frost guard</strong> (hard override) — if chamber temp &lt; frost floor, force Peltier OFF.</li>
-<li><strong>High-temp safety ceiling</strong> — if chamber temp &gt; ceiling, force Peltier ON at 100%.</li>
-<li><strong>Humidity mode gate</strong> — if dew-point mode is OFF, force Peltier OFF.</li>
-<li><strong>Sensor fault guard</strong> — if dew point is invalid (NaN), force Peltier OFF.</li>
-<li><strong>Dry floor</strong> — if chamber RH &lt; dry floor, force Peltier OFF until RH recovers. Bias integrator frozen.</li>
-<li><strong>Allende math</strong> — proportional + adaptive bias control.</li>
+<li><strong>Frost guard</strong>: chamber below the frost floor (default 4 °C), so the Peltier is forced OFF.</li>
+<li><strong>High-temp safety ceiling</strong>: while the over-temp latch is set, the Peltier is forced to 100 % with the fan ON. That is from above <code>Max Chamber Temperature</code> (default 27 °C) until the chamber is 1 °C below it. Chamber Status shows <strong>Over-Temp</strong>. This beats the dry floor, because the heat-only PID cannot cool. The 1 °C hysteresis keeps a hot room from flipping the TECs between 100 % and off every few minutes.</li>
+<li><strong>Mode gate</strong>: Dew Point mode is OFF, so the Peltier is OFF.</li>
+<li><strong>Sensor fault</strong>: the temperature, the humidity or the dew point is invalid (NaN), so the Peltier is OFF. A dead or disconnected sensor reads NaN <strong>95 s after its last good reading</strong>, set by a <code>timeout</code> filter on both chamber sensors. ESPHome's SHT drivers publish nothing on a failed read, so without the filter the value would freeze and every guard would act on stale data. The heater PID also drops to 0, and Chamber Status shows <strong>Sensor Fault</strong>.</li>
+<li><strong>Hard dry floor</strong>: the dry-floor flag is set, so the Peltier is OFF until RH recovers.</li>
+<li><strong>Allende math</strong>: proportional output plus adaptive bias, chasing the effective target.</li>
 </ol>
-<p>The Allende formula itself (step 6):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>output = (0.5 + error × gain) × bias
+<p>The bias integrator only runs in step 6, so it is <strong>frozen whenever steps 1–5 hold</strong>: during frost, the ceiling, mode off, a sensor fault, or the dry floor.</p>
+<p>The Allende formula (step 6):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>error  = dew point (measured) − dew point target      positive = too humid
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>output = (0.5 + error × gain) × bias                  clamped to 0–100 %
 </code></pre></div>
 <ul>
-<li><strong>Error</strong> = dew point (measured) − dew point (setpoint). Positive = air is too humid.</li>
-<li><strong>Gain</strong> (<code>Cool Gain (Allende)</code>, default 0.03125) = proportional scaler in duty/%°C. Controls response speed.</li>
-<li><strong>Bias</strong> (<code>Cool Bias (Allende)</code>) = adaptive integrator (0.0–3.0, default start 1.0). Self-learns the chamber's offset.</li>
+<li><strong>Gain</strong> (<code>Cool Gain (Allende)</code>, default 0.03125, unit 1/°C) is the proportional term. Each °C of error adds <code>gain</code> to the 0.5 baseline before the bias multiplies it. At bias 1.0, the default adds about 3 % duty per °C of error.</li>
+<li><strong>Bias</strong> (<code>Cool Bias (Allende)</code>, 0.0–3.0, starts at 1.0) is the adaptive integrator. It learns how much duty the chamber needs.</li>
 </ul>
-<p><strong>Adaptive bias</strong> ticks every 20 s (unless dry floor or frost guard is active):
-- If <code>|error| &gt; deadband</code>, the bias drifts ±0.01 towards correction (learns).
-- If <code>|error| &lt; deadband</code>, bias freezes (satisfied).
-- Clamped 0.0–3.0 so it can't drift to infinity.</p>
-<p><strong>Satisfied cutoff</strong> (safety feature): once dew point is more than one deadband <strong>below</strong> the setpoint (already dry enough), the Peltier is forced to 0% duty — this prevents over-cooling.</p>
-<p><strong>Dry floor</strong> (step 5): If chamber RH drops below <code>Min Chamber RH (Dry Floor)</code> (default 55%), the Peltier is suspended and the bias integrator is frozen (no adaptation). Peltier resumes once RH recovers 3% above the floor (e.g. 58% if floor is 55%). This prevents over-drying if condensation runs away. The dew-point setpoint schedule continues advancing — only the Peltier duty is gated.</p>
+<p><strong>Adaptive bias</strong>, every 20 s while step 6 runs:</p>
+<ul>
+<li>If <code>error &gt; deadband</code>, the bias rises by 0.01. If <code>error &lt; −deadband</code>, it falls by 0.01.</li>
+<li>Inside ±deadband the bias holds.</li>
+<li>It is clamped to 0.0–3.0 and survives reboots, so the chamber does not re-learn after every power cycle.</li>
+</ul>
+<p><strong>Satisfied cutoff:</strong> once the dew point is more than one deadband <strong>below</strong> the target (already dry enough), the output is forced to 0 %. See <a href="#satisfied-cutoff">Satisfied cutoff</a>.</p>
+<p><strong>No sub-1 % duty:</strong> an output below 1 % is rounded down to 0, and so is an invalid (NaN) output. Every nonzero duty therefore has the fan commanded ON in the same pass (hot-side airflow). If the stored bias is ever invalid, it resets to 1.0.</p>
+<h2 id="humidity-floors">Humidity floors<a class="headerlink" href="#humidity-floors" title="Permanent link">&para;</a></h2>
+<p>The 10-Day Dry program's dew-point targets were designed for a chamber at about <strong>17 °C</strong>. EspCure can't actively cool: the heater only holds the floor, so a warm room means a warm chamber. <strong>The same dew point is drier air in a warmer chamber.</strong> The program's 11.1 °C cure hold is 67 % RH at 17.2 °C, but only 56.5 % at 20 °C. One knob, <code>Min Chamber RH (Dry Floor)</code> (default 55 %, range 30–60 %), drives two layers of protection.</p>
+<p><strong>Soft floor (temperature-aware).</strong> The loop raises its dew-point target to whatever dew point gives <strong>floor + 3 % RH</strong> (default 58 %) at the chamber's <strong>2-hour average temperature</strong>, whenever that is higher than the setpoint. The Peltier then holds RH at about 58 % instead of drying further. In a cool chamber this never engages and the target equals the setpoint.</p>
+<table>
+<thead>
+<tr>
+<th>Chamber temp</th>
+<th>RH at 12.2 °C DP (dry hold)</th>
+<th>RH at 11.1 °C DP (cure hold)</th>
+<th>Target during the cure hold (default floor)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>17.2 °C</td>
+<td>72 %</td>
+<td>67 %</td>
+<td>11.1 °C (setpoint)</td>
+</tr>
+<tr>
+<td>18 °C</td>
+<td>69 %</td>
+<td>64 %</td>
+<td>11.1 °C (setpoint)</td>
+</tr>
+<tr>
+<td>19 °C</td>
+<td>65 %</td>
+<td>60 %</td>
+<td>11.1 °C (setpoint)</td>
+</tr>
+<tr>
+<td>20 °C</td>
+<td>61 %</td>
+<td>56.5 %</td>
+<td>11.5 °C (raised: holds 58 %)</td>
+</tr>
+<tr>
+<td>21 °C</td>
+<td>57 %</td>
+<td>53 %</td>
+<td>12.4 °C (raised)</td>
+</tr>
+<tr>
+<td>22 °C</td>
+<td>54 %</td>
+<td>50 %</td>
+<td>13.4 °C (raised)</td>
+</tr>
+<tr>
+<td>23 °C</td>
+<td>51 %</td>
+<td>47 %</td>
+<td>14.3 °C (raised)</td>
+</tr>
+</tbody>
+</table>
+<p>With the default floor, the soft floor starts raising the target above about <strong>19.6 °C</strong> during the cure hold and above about <strong>20.8 °C</strong> during the dry hold. At the 60 % maximum (soft floor 63 %), it starts above about 18.3 °C and 19.4 °C.</p>
+<p><strong>Why the 2-hour average, not the live temperature?</strong> The Peltier cools the chamber as it dehumidifies. A target computed from the live temperature drops the moment the Peltier runs, which asks for even more cooling. In simulation that feedback swung the Peltier between full-on and off, and RH dipped below the hard floor several times a day: no better than having no soft floor. The average follows real changes in the room without reacting to the Peltier's own minute-to-minute effect. With it, a 22.5 °C room held RH at 57.9 ± 0.1 % with no hard-floor trips.</p>
+<p>The cost is lag in both directions:</p>
+<ul>
+<li><strong>After a fast warm-up</strong>, the target takes an hour or two to catch up, and the hard floor covers that gap.</li>
+<li><strong>After a fast cool-down</strong>, the raised target lingers for 2–3 hours. The chamber stays a little wetter than the setpoint until the average catches up. Simulated wet-side peaks stayed within a point of v1.6.1.</li>
+</ul>
+<p>Don't try to shorten either lag with a faster average: that brings the Peltier-to-target feedback back.</p>
+<p><strong>Hard floor (backstop).</strong> If RH still falls <strong>below the floor itself</strong>, the Peltier is forced OFF (Chamber Status <strong>Dry Floor</strong>) and the bias is frozen until RH climbs back above floor + 3 %. This also catches drying the Peltier didn't cause, such as a leaky door or a dry room.</p>
+<p>The program's dew-point schedule keeps advancing while either floor is active. Only the Peltier is affected.</p>
+<div class="admonition note">
+<p class="admonition-title">Limits</p>
+<p>EspCure has no humidifier. The floors can only <strong>stop</strong> removing moisture. If the room air is very dry, or the material itself is already drier than the soft floor, RH can still sit below it. The fix there is physical: a better door seal, a cooler room, or a humidity pack. Keeping the room near 17–19 °C keeps the program on its designed RH curve without the floor having to step in.</p>
+</div>
 <h2 id="tuning">Tuning<a class="headerlink" href="#tuning" title="Permanent link">&para;</a></h2>
-<p>Four entities control the loop:</p>
 <table>
 <thead>
 <tr>
 <th>Entity</th>
 <th>Default</th>
-<th>Adjustable?</th>
-<th>When to tune</th>
+<th>Range</th>
+<th>When to change it</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><strong>Cool Gain (Allende)</strong></td>
 <td>0.03125</td>
-<td>Yes, 0.0–0.2</td>
-<td>Sluggish response → increase; oscillating wildly → decrease</td>
+<td>0.0–0.2 (steps of 0.00625)</td>
+<td>Rarely. Raise one or two steps if large errors persist while the bias is still climbing. Lower it if the Peltier cycles between full-on and off around the target.</td>
 </tr>
 <tr>
 <td><strong>Dew Point Deadband</strong></td>
 <td>0.1 °C</td>
-<td>Yes, 0.1–2.0 °C</td>
-<td>Narrow = frequent small adjustments (more wear); wide = slower but gentle</td>
+<td>0.1–2.0 °C</td>
+<td>Rarely. Widen to 0.2–0.3 °C for fewer bias adjustments and less on/off cycling, at the cost of looser tracking.</td>
+</tr>
+<tr>
+<td><strong>Min Chamber RH (Dry Floor)</strong></td>
+<td>55 %</td>
+<td>30–60 %</td>
+<td>Raise it if a warm chamber is still drying the cure more than you like. The soft floor follows at floor + 3 %.</td>
 </tr>
 <tr>
 <td><strong>Cool Bias (Allende)</strong></td>
 <td>diagnostic</td>
-<td>No, read-only</td>
-<td>Shows live integrator value; should settle ~1.0 at equilibrium</td>
+<td>read-only</td>
+<td>Watch it: it shows how hard the Peltier has to work (below).</td>
 </tr>
 <tr>
 <td><strong>Reset Cool Bias</strong></td>
 <td>button</td>
-<td>Yes</td>
-<td>Press after a long frost event or if bias drifts to extreme (0 or 3)</td>
+<td>—</td>
+<td>After a hardware change (new TECs, fans or door seal) or moving the chamber.</td>
 </tr>
 </tbody>
 </table>
 <h3 id="interpreting-cool-bias">Interpreting Cool Bias<a class="headerlink" href="#interpreting-cool-bias" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>Settling around 1.0</strong> = normal. The loop has learned the chamber's steady-state offset.</li>
-<li><strong>Pinned at 0.0</strong> = bias has saturated downward. Either the <strong>gain is too small</strong> (increase it one or two steps — the slider moves in 0.00625 increments) or the <strong>deadband is too wide</strong> (narrow it 0.1–0.05 °C). The loop is struggling to cool enough.</li>
-<li><strong>Pinned at 3.0</strong> = bias has saturated upward. Either the <strong>gain is too large</strong> (decrease it one or two steps) or the <strong>deadband is too narrow</strong> (widen it 0.1–0.2 °C). The loop is over-cooling.</li>
-</ul>
-<h3 id="gain-adjustment-start-conservative">Gain Adjustment (Start Conservative)<a class="headerlink" href="#gain-adjustment-start-conservative" title="Permanent link">&para;</a></h3>
-<p>The default gain 0.03125 (1/32) is conservative: each °C of error produces ~3% duty. This suits Peltiers with thermal inertia (they overshoot easily). If the chamber is very slow to respond:</p>
-<ol>
-<li>Increase gain one or two steps at a time (the slider moves in 0.00625 increments, e.g. 0.03125 → 0.0375 → 0.04375).</li>
-<li>Let it settle 1–2 hours and observe the bias trend.</li>
-<li>If bias is creeping toward 0, stop; if stable ~1.0, you can increase more.</li>
-</ol>
-<p>If the Peltier oscillates (undershoots then overshoots), reduce gain one or two steps (0.00625 each).</p>
-<h3 id="deadband-tuning-advanced">Deadband Tuning (Advanced)<a class="headerlink" href="#deadband-tuning-advanced" title="Permanent link">&para;</a></h3>
-<p>Default 0.1 °C is tight — the loop adapts on every tick if error exceeds ±0.1. This is stable for most chambers.</p>
-<ul>
-<li><strong>Narrow (0.05 °C)</strong> = even more frequent adaptation. Only if response is very sluggish despite higher gain.</li>
-<li><strong>Widen (0.2–0.3 °C)</strong> = less frequent adaptation. Use if bias oscillates around 1.0 (the loop is over-correcting).</li>
-</ul>
-<h3 id="manual-bias-reset">Manual Bias Reset<a class="headerlink" href="#manual-bias-reset" title="Permanent link">&para;</a></h3>
-<p>Press <strong>Reset Cool Bias</strong> to set <code>cool_bias</code> back to 1.0 if:
-- Power was lost and the chamber was ice-cold (frost guard forced Peltier off for hours). The bias learned to "always full power" and needs a restart.
-- You changed the gain significantly and the old bias is stale.
-- The bias drifted to 0 or 3 (saturated) and won't recover because the deadband is too wide.</p>
-<p>After reset, the loop re-learns over the next 1–2 hours of operation.</p>
-<h2 id="satisfied-cutoff">Satisfied Cutoff<a class="headerlink" href="#satisfied-cutoff" title="Permanent link">&para;</a></h2>
-<p>Once the dew point is <strong>more than one deadband below the setpoint</strong> (e.g. setpoint 12.2 °C, deadband 0.1 °C, dew point now 12.05 °C or lower), the Peltier is forced to 0% to prevent unnecessary over-cooling. This is a deliberate safety feature: without it, the proportional formula's 0.5 baseline would keep the TEC running at partial duty near setpoint, relying on the bias integrator to slowly decay toward zero (tens of minutes) before cooling actually stopped. The cutoff forces an immediate stop instead — the chamber is already sufficiently dry.</p>
-<p>This interacts with gain and bias:</p>
-<ul>
-<li>If gain is very high and bias is large, the Peltier can overshoot below setpoint, triggering satisfied-cutoff and stopping abruptly. The bias then creeps back up over the next few ticks. Reduce gain or narrow deadband to avoid this "bouncing."</li>
-</ul>
+<p>At steady state the error is near zero, so the output is about <code>0.5 × bias</code>. <strong>The bias settles at roughly twice the Peltier duty needed to hold the target.</strong> There is no single "healthy" value, because it reflects the moisture load:</p>
+<table>
+<thead>
+<tr>
+<th>Cool Bias</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>~0.4–0.6</td>
+<td>Light load: about 20–30 % duty holds the target</td>
+</tr>
+<tr>
+<td>~1.0</td>
+<td>Moderate load: about 50 % duty</td>
+</tr>
+<tr>
+<td>~2 and up (below 3)</td>
+<td>Heavy load: from 2.0 the Peltier already runs at full duty near the target (wet material, warm or humid room)</td>
+</tr>
+<tr>
+<td><strong>pinned at 3.0</strong></td>
+<td><strong>Over capacity</strong>: even 100 % duty can't pull the dew point to the target (the Dew Point Error stays positive). This is normal for most of the first day of a run with wet material. If it persists, check the door seal, the hot-side fan and heatsink, and the TECs.</td>
+</tr>
+<tr>
+<td><strong>pinned at 0.0</strong></td>
+<td><strong>Drying on its own</strong>: the dew point is below the target with the Peltier already off, for example from a dry room or nearly-dry material. Nothing to fix. If RH gets low as well, that is what the floors are for.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Changing the gain or deadband does not fix a pinned bias.</strong> It reflects the load and the hardware, not the tuning. In simulation, every gain from 0 to 0.2 left a pinned bias pinned.</p>
+<h3 id="gain">Gain<a class="headerlink" href="#gain" title="Permanent link">&para;</a></h3>
+<p>The default gain (1/32) is deliberately gentle. The bias does most of the work, and the proportional term only adds a nudge proportional to the error. Raising the gain makes the loop answer a large error faster, for example at the start of a run before the bias has caught up. Too much gain makes it overshoot past the bottom of the deadband, hit the satisfied cutoff, and cycle. Change it one or two steps (0.00625 each) at a time, and give it a few hours.</p>
+<h3 id="deadband">Deadband<a class="headerlink" href="#deadband" title="Permanent link">&para;</a></h3>
+<p>The default and minimum of 0.1 °C tracks tightly. The deadband sets two things: where the bias stops adapting (±deadband), and where the satisfied cutoff switches the Peltier off (target − deadband). Widening it to 0.2–0.3 °C reduces bias hunting and on/off cycling, and lets the dew point wander a little more.</p>
+<h3 id="manual-bias-reset">Manual bias reset<a class="headerlink" href="#manual-bias-reset" title="Permanent link">&para;</a></h3>
+<p>Press <strong>Reset Cool Bias</strong> to set the bias back to 1.0 (about 50 % duty). It is rarely needed, because the bias re-learns by itself at 0.01 per 20 s tick: from 1.0 to 3.0 in about 67 minutes. Use it after a <strong>hardware change</strong> (new TECs, fans or door seal) or after <strong>moving the chamber</strong> somewhere very different, when the learned duty no longer applies.</p>
+<p>You do <strong>not</strong> need it after a frost event: the bias is frozen while the frost guard (or any other guard) holds. Nor do you need it after changing the gain.</p>
+<h2 id="satisfied-cutoff">Satisfied cutoff<a class="headerlink" href="#satisfied-cutoff" title="Permanent link">&para;</a></h2>
+<p>Once the dew point is <strong>more than one deadband below the target</strong>, the Peltier is forced to 0 %. For example, with a target of 12.2 °C and a deadband of 0.1 °C, the cutoff applies at a dew point below 12.1 °C. This is a deliberate refinement of the plain Allende formula. Without it, the 0.5 baseline would keep the TEC running at partial duty while the bias slowly decayed (tens of minutes). The cutoff stops it immediately, because the chamber is already dry enough.</p>
+<p>In steady state the loop therefore toggles off for a tick now and then at the bottom edge of the deadband. This is normal. The bias steps down by 0.01 each time, so the duty settles to what the chamber needs. Frequent full-on/full-off cycling instead usually means the gain is too high (see <a href="#gain">Gain</a>).</p>
 <h2 id="allende-vs-pid">Allende vs. PID<a class="headerlink" href="#allende-vs-pid" title="Permanent link">&para;</a></h2>
-<p>The temperature control loop is a <strong>heat-only PID</strong> (tuned Kp/Ki/Kd); the Peltier uses <strong>Allende</strong> (proportional + learning). They are decoupled by design:</p>
+<p>The temperature loop is a <strong>heat-only PID</strong> with fixed Kp/Ki/Kd. The Peltier uses <strong>Allende</strong> (proportional plus learning).</p>
 <ul>
-<li><strong>PID</strong> (temperature): constant coefficients, deterministic response. Reflects care &amp; tuning effort.</li>
-<li><strong>Allende</strong> (humidity): adapts its own bias autonomously. Reflects simplicity &amp; "set and forget" philosophy.</li>
+<li><strong>PID</strong> (temperature): fixed coefficients and a predictable response; tuned once (see <a href="../pid-tuning/">PID tuning</a>).</li>
+<li><strong>Allende</strong> (humidity): adapts its own bias, in keeping with the "set and forget" approach.</li>
 </ul>
-<p>The Peltier cold plate is the sole dehumidification mechanism — the heater only holds the temperature floor and plays no role in moisture removal. The two loops run independently and don't interfere with each other.</p>
+<p>The Peltier cold plate is the only dehumidifier; the heater only holds the temperature floor. The two controllers are separate but share one chamber. The Peltier also cools the air, which the heater may then make up. A warmer chamber means lower RH at the same dew point, and that is the coupling the soft floor accounts for.</p>
 
 
 
@@ -1161,10 +1281,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

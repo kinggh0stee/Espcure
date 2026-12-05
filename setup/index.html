@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1227,45 +1227,46 @@ config but <strong>gives up the easy <code>.local</code> name</strong>. Most bui
 <hr />
 <h2 id="4-open-the-device-web-ui">4. Open the device web UI<a class="headerlink" href="#4-open-the-device-web-ui" title="Permanent link">&para;</a></h2>
 <p>Browse to <strong><code>http://espcure.local</code></strong> (or the IP address shown in ESPHome logs).</p>
-<p>The device-hosted dashboard gives full control without Home Assistant:</p>
+<p>The device-hosted dashboard gives full control without Home Assistant. Entities are sorted into six groups, essentials first:</p>
 <table>
 <thead>
 <tr>
-<th>Section</th>
+<th>Group</th>
 <th>What you get</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Sensors</strong></td>
-<td>Chamber temp (°C), RH, dew point, error diagnostics</td>
+<td><strong>Climate &amp; Temperature</strong></td>
+<td>Temperature Control (heat-only PID thermostat: target temp, action), chamber temperature</td>
 </tr>
 <tr>
-<td><strong>Climate</strong></td>
-<td>PID thermostat card — adjust target temp, see action state</td>
+<td><strong>Humidity &amp; Dew Point</strong></td>
+<td>Chamber humidity, dew point, Dew Point Target, Dew Point Setpoint, Dew Point Control Mode</td>
 </tr>
 <tr>
-<td><strong>Controls</strong></td>
-<td>Cure programs, fan, dew-point mode toggle, Status LED Enable</td>
+<td><strong>Cure Programs</strong></td>
+<td>10-Day Dry Program switch, 10-Day Program Status</td>
 </tr>
 <tr>
-<td><strong>PID Tuning</strong></td>
-<td>Kp/Ki/Kd sliders — changes apply instantly, no reflash</td>
+<td><strong>Status &amp; Indicators</strong></td>
+<td>Chamber Status (Cooling / Heating / Idle / Frost Guard / Dry Floor / Over-Temp / Sensor Fault), Frost Floor Active, Status LED Enable</td>
 </tr>
 <tr>
-<td><strong>Status</strong></td>
-<td>Chamber Status, program progress</td>
+<td><strong>Setup &amp; Tuning</strong></td>
+<td>Set-once knobs: frost floor, safety ceiling, dry floor, deadband, 10-Day Program Day (manual day jump), Cool Gain, and PID Kp/Ki/Kd (changes apply instantly, no reflash); autotune, condensation-clear and bias-reset buttons</td>
 </tr>
 <tr>
-<td><strong>Dark mode</strong></td>
-<td>Toggle in the top-right corner (follows system preference by default)</td>
+<td><strong>Diagnostics</strong></td>
+<td>Firmware version, IP address, Controller Online, Peltier duty, Dew Point Error, Cool Bias, PID heat output and integral, Chamber Fans, WiFi signal, uptime, Restart Controller</td>
 </tr>
 </tbody>
 </table>
+<p>A dark-mode toggle sits in the top-right corner and follows the system preference by default.</p>
 <p>The web UI runs entirely from the ESP32 flash — no internet required after first compile.</p>
 <hr />
 <h2 id="5-oled-display">5. OLED display<a class="headerlink" href="#5-oled-display" title="Permanent link">&para;</a></h2>
-<p>If you wired an SSD1306 OLED to GPIO21/22 (see <code>docs/display-plan.md</code>), it auto-starts and cycles between three pages every 5 seconds:</p>
+<p>If you wired an SSD1306 OLED to GPIO21/22 (see <code>docs/display-plan.md</code>), it starts on the main page and refreshes every 5 seconds. Press the <strong>BOOT button</strong> (GPIO9, on the DevKit board) to step to the next page. Pages don't change on their own.</p>
 <table>
 <thead>
 <tr>
@@ -1276,19 +1277,18 @@ config but <strong>gives up the easy <code>.local</code> name</strong>. Most bui
 <tbody>
 <tr>
 <td><strong>Main</strong></td>
-<td>Temperature °C + RH % (large), dew point, VPD, chamber status, temp setpoint, frost banner</td>
+<td>Temperature °C + RH % (large); dew point vs target (<code>SP</code>, with <code>*</code> when the soft humidity floor has raised it); DP error + chamber status; bottom row: frost banner, program day + temp target, or standby</td>
 </tr>
 <tr>
 <td><strong>Control</strong></td>
-<td>Humidity control mode, temp setpoint (°C), frost floor, WiFi signal</td>
+<td>Humidity control mode, temp setpoint (°C), frost and dry floors, WiFi signal</td>
 </tr>
 <tr>
 <td><strong>Programs</strong></td>
-<td>10-Day Dry program status, active humidity/DP error</td>
+<td>10-Day Dry program status, DP error</td>
 </tr>
 </tbody>
 </table>
-<p>Press the <strong>BOOT button</strong> (GPIO9, on the DevKit board) to manually cycle pages.</p>
 <hr />
 <h2 id="6-add-to-home-assistant">6. Add to Home Assistant<a class="headerlink" href="#6-add-to-home-assistant" title="Permanent link">&para;</a></h2>
 <ol>
@@ -1298,7 +1298,7 @@ config but <strong>gives up the easy <code>.local</code> name</strong>. Most bui
 <li>All entities appear under the <strong>EspCure</strong> device</li>
 </ol>
 <h3 id="import-the-dashboard">Import the dashboard<a class="headerlink" href="#import-the-dashboard" title="Permanent link">&para;</a></h3>
-<p>A complete 5-tab Lovelace dashboard is at <code>docs/ha-dashboard.yaml</code>.</p>
+<p>A complete 5-tab Lovelace dashboard is at <code>docs/ha-dashboard.yaml</code> and needs no extra cards. If you use HACS, <code>docs/ha-dashboard-mushroom.yaml</code> is an alternative built on five HACS frontend cards; install them first: Mushroom, mini-graph-card, ApexCharts card, Plotly Graph Card and card-mod.</p>
 <ol>
 <li><strong>Settings → Dashboards → Add Dashboard</strong></li>
 <li>Give it a name (e.g. "EspCure"), toggle <strong>Show in sidebar</strong></li>
@@ -1312,19 +1312,20 @@ config but <strong>gives up the easy <code>.local</code> name</strong>. Most bui
 <li>[ ] <code>http://espcure.local</code> loads and shows live sensor values</li>
 <li>[ ] Chamber temperature reads a plausible value</li>
 <li>[ ] Chamber humidity reads a plausible value</li>
-<li>[ ] Fan relay turns ON automatically at boot</li>
+<li>[ ] Chamber Fans switch on whenever the Peltier or heater runs (and stay on while the program is active)</li>
 <li>[ ] Status LED shows purple when idle (no program running)</li>
 <li>[ ] OLED displays temperature and RH on Page 1 (if connected)</li>
 <li>[ ] Climate entity shows target 17.2 °C</li>
 <li>[ ] Dew-point humidity mode is active by default</li>
-<li>[ ] Both cure program switches OFF by default</li>
+<li>[ ] 10-Day Dry Program switch is OFF by default</li>
 <li>[ ] HA device shows all entities after integration is added</li>
+<li>[ ] <strong>Sensor-fault bench test</strong>: with the chamber running, unplug the SHT sensor's lead <strong>at the sensor end</strong>, leaving the OLED connected (they share the I²C bus). Within about 2.5 minutes, Chamber Status should show <strong>Sensor Fault</strong>, the OLED <strong>SENSOR FAULT</strong>, and PID Heat Output and Peltier Duty should both read 0. Plug it back in, and control resumes on its own.</li>
 </ul>
 <hr />
 <h2 id="8-time-sync-mostly-automatic">8. Time sync (mostly automatic)<a class="headerlink" href="#8-time-sync-mostly-automatic" title="Permanent link">&para;</a></h2>
-<p>Cure-program day advancement is epoch-anchored and needs a valid clock, but it is resilient: the ESP32 prefers Home Assistant time when connected and falls back to SNTP (internet NTP) otherwise, self-healing any missed ticks. Still, make sure your Home Assistant timezone is correct:</p>
-<p><strong>Settings → System → General → Time zone</strong></p>
-<p>If neither HA nor internet NTP is reachable, the program simply pauses day advancement until a time source becomes valid — no days are lost.</p>
+<p>Cure-program day advancement is anchored to the program's start time and needs a valid clock. It is resilient: Home Assistant and internet time (SNTP) both set the same device clock, so either source keeps it valid, and missed ticks self-heal.</p>
+<p>Days are counted in elapsed hours (UTC), so the timezone doesn't affect the program. Setting it correctly in <strong>Settings → System → General → Time zone</strong> still keeps logs and history readable.</p>
+<p>If neither HA nor internet NTP is reachable, the program pauses day advancement until a time source becomes valid. No days are lost.</p>
 <hr />
 <h2 id="9-calibrate-sensors">9. Calibrate sensors<a class="headerlink" href="#9-calibrate-sensors" title="Permanent link">&para;</a></h2>
 <p>After the chamber has been running for 30 minutes, follow <code>docs/calibration.md</code> to apply temperature and humidity offsets. The SHT45 reads within ±0.1 °C from the factory but mounting position and airflow introduce small errors.</p>
@@ -1457,10 +1458,10 @@ config but <strong>gives up the easy <code>.local</code> name</strong>. Most bui
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

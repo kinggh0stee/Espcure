@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -733,10 +733,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#dry-floor-min-chamber-rh" class="md-nav__link">
+  <a href="#humidity-floors-min-chamber-rh" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dry Floor (Min Chamber RH)
+        Humidity floors (Min Chamber RH)
       
     </span>
   </a>
@@ -748,6 +748,17 @@
     <span class="md-ellipsis">
       
         Safety Ceiling (Max Chamber Temp)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sensor-fault" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sensor Fault
       
     </span>
   </a>
@@ -798,6 +809,17 @@
     <span class="md-ellipsis">
       
         Alert: Frost Protection Triggered
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#alert-chamber-drying-out-overheating-or-sensor-fault" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alert: Chamber Drying Out, Overheating or Sensor Fault
       
     </span>
   </a>
@@ -966,10 +988,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#dry-floor-min-chamber-rh" class="md-nav__link">
+  <a href="#humidity-floors-min-chamber-rh" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dry Floor (Min Chamber RH)
+        Humidity floors (Min Chamber RH)
       
     </span>
   </a>
@@ -981,6 +1003,17 @@
     <span class="md-ellipsis">
       
         Safety Ceiling (Max Chamber Temp)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sensor-fault" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sensor Fault
       
     </span>
   </a>
@@ -1038,6 +1071,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#alert-chamber-drying-out-overheating-or-sensor-fault" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alert: Chamber Drying Out, Overheating or Sensor Fault
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#alert-dew-point-out-of-range" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1077,8 +1121,8 @@
 <h2 id="control-architecture-overview">Control Architecture Overview<a class="headerlink" href="#control-architecture-overview" title="Permanent link">&para;</a></h2>
 <p>EspCure uses a <strong>decoupled control topology</strong>:</p>
 <ul>
-<li><strong>Temperature (heater only)</strong>: PID loop targets 17.2 °C by default, rarely activates (chamber floats 17–19 °C). A safety ceiling at 27 °C forces the Peltier ON above that point regardless of humidity demand.</li>
-<li><strong>Humidity (Peltier cold plate)</strong>: Self-tuning Allende loop on dew point, runs every 20 s with continuous duty (0–100%, learned via adaptive bias), condensing moisture from the air onto the Peltier cold plate. This is the sole dehumidification mechanism. See <code>docs/cooling-loop.md</code> for tuning details.</li>
+<li><strong>Temperature (heater only)</strong>: the PID targets 17.2 °C by default and rarely runs (the chamber floats at 17–19 °C). Above a 27 °C safety ceiling, the Peltier is forced ON whatever the humidity demand, and Chamber Status shows <strong>Over-Temp</strong>.</li>
+<li><strong>Humidity (Peltier cold plate)</strong>: a self-tuning Allende loop on dew point runs every 20 s with continuous duty from 0 to 100 %, learned through an adaptive bias. It condenses moisture from the air onto the Peltier cold plate, the only dehumidifier. It chases the <strong>Dew Point Target</strong>: the setpoint, raised by the soft humidity floor when the chamber is warm (see <a href="#humidity-floors-min-chamber-rh">Humidity floors</a>). Tuning details are in <a href="../cooling-loop/">Cooling Loop</a>.</li>
 <li><strong>Fan (GPIO5)</strong>: runs <strong>continuously while a cure program is active</strong> (constant air circulation for even drying); otherwise ON when the Peltier is cooling OR the heater is heating, and OFF when idle with no program.</li>
 </ul>
 <h2 id="humidity-control-mode">Humidity Control Mode<a class="headerlink" href="#humidity-control-mode" title="Permanent link">&para;</a></h2>
@@ -1106,7 +1150,7 @@
 </blockquote>
 <hr />
 <h2 id="built-in-program">Built-in Program<a class="headerlink" href="#built-in-program" title="Permanent link">&para;</a></h2>
-<p>One automated cure program is available. Time sync is preferred but not required — the program self-heals missed ticks and operates with SNTP fallback.</p>
+<p>One automated cure program is available. It needs a valid clock to advance: Home Assistant time or internet time (SNTP), either one. Without a clock the program waits at day 0 (15.6 °C) until one becomes available, then self-heals any missed ticks.</p>
 <h3 id="10-day-dry-program">10-Day Dry Program<a class="headerlink" href="#10-day-dry-program" title="Permanent link">&para;</a></h3>
 <p>Proven dew-point recipe with a controlled ramp and steady-state holds. This replaces the previous 18-day RH-based program.</p>
 <p>Temperature stays at 17.2 °C throughout — the heater holds the floor while the Peltier chases dew point.</p>
@@ -1151,7 +1195,7 @@
 - Sets the temperature target to 17.2 °C
 - Sets the dew point to 15.6 °C (ramp start)
 - Resets the day counter (shows Day 1)
-- Anchors the program start time to the current moment</p>
+- Anchors the program start time within a minute, as soon as the clock is valid</p>
 <p><strong>The 2-day ramp</strong>: dew point starts at 15.6 °C on enable, reaches 13.9 °C one day later, and reaches 12.2 °C two days from start — a gentle ramp that lets the Peltier begin condensing without aggressively drying the material.</p>
 <p><strong>Day progression</strong> (every 24 hours from program start, self-healing):
 - Day 0: dew point 15.6 °C (ramp origin, set on enable)
@@ -1159,25 +1203,74 @@
 - Days 2–5: hold 12.2 °C (dry phase, 4 days)
 - Days 6–9: hold 11.1 °C (cure phase, 4 days)
 - Day ≥10: program auto-disables</p>
-<p>Days are true 24-hour periods from program start, not calendar-midnight boundaries. A program started at 11 PM on one day is not treated as "two days old" the next morning — it ages by actual hours elapsed. If the device loses connection or restarts mid-program, the day counter catches up on the next valid time source (HA time preferred, SNTP fallback, or manual edit). A reboot <strong>resumes</strong> an in-flight program where it left off — it never resets the schedule; only toggling the program switch off and back on starts fresh (v1.6.1+).</p>
-<p><strong>Manual day edit</strong>: Dragging the <strong>10-Day Program Day</strong> number re-anchors the program. Setting it to day N is equivalent to re-starting the program N days ago, re-locking the schedule.</p>
-<p><strong>Status sensor</strong>: <code>10-Day Program Status</code> shows e.g. <code>Day 3/10 — Dry 12.2°C</code>.</p>
+<p>Days are true 24-hour periods from program start, not calendar-midnight boundaries. A program started at 11 PM is not "two days old" the next morning; it ages by actual hours elapsed. The day check runs every 60 s against the device clock, which Home Assistant or internet time (SNTP) keeps set; either source is enough.</p>
+<ul>
+<li><strong>Outages self-heal.</strong> If the device loses its network or power mid-program, the day counter catches up to the right day (jumping any missed days) as soon as the clock is valid again.</li>
+<li><strong>A reboot resumes</strong> an in-flight program where it left off. It never resets the schedule; only switching the program off and back on starts fresh.</li>
+<li><strong>Stopping sticks</strong> (v1.7.0+). Starting or stopping the program is written to flash within seconds, so a power cut right after you stop a run can't bring it back.</li>
+</ul>
+<p><strong>Manual day edit</strong>: setting the <strong>10-Day Program Day</strong> number to N re-anchors the schedule, as if the program had started N days ago. Within 60 s:</p>
+<ul>
+<li>that day's dew-point setpoint is applied (for example, jumping to day 6 switches to the 11.1 °C cure hold), and</li>
+<li>setting day 10 completes the program (switch off, LED solid green).</li>
+</ul>
+<p>However it finishes (naturally, by a manual day 10, or by catching up after an outage past day 10), completion leaves the <strong>11.1 °C cure hold</strong> active, with Dew Point mode still ON. The chamber keeps holding cure conditions until you change the setpoint.</p>
+<p>Before v1.7.0 the new setpoint waited for the next day boundary, up to 24 h later. An edit made before the clock is valid is applied once it is. Edits while the program is off are ignored: switching the program on always starts at day 0.</p>
+<p><strong>Status sensor</strong>: <code>10-Day Program Status</code> shows, for example, <code>Day 3/10 — Dry 12.2°C</code>, or <code>Day 1/10 — Ramp to 12.2°C</code> during the ramp.</p>
 <hr />
 <h2 id="manual-humidity-control">Manual Humidity Control<a class="headerlink" href="#manual-humidity-control" title="Permanent link">&para;</a></h2>
 <p>When no program is running, set the dew-point target manually:</p>
 <p><strong>Dew Point Mode</strong> (the only selectable mode):
 - <strong>Dew Point Setpoint</strong> — target dew point °C
-- <strong>Dew Point Deadband</strong> — ± band around setpoint (full value, not halved); default 0.1 °C. Gates the Allende bias adaptation and the satisfied-cutoff — see <code>docs/cooling-loop.md</code></p>
-<p>The <strong>Dew Point Error</strong> diagnostic sensor shows the current deviation from dew-point setpoint (positive = too humid).</p>
+- <strong>Dew Point Deadband</strong>: the ± band around the target (the full value, not halved); default 0.1 °C. It gates the Allende bias adaptation and the satisfied cutoff; see <a href="../cooling-loop/">Cooling Loop</a>.</p>
+<p>The <strong>Dew Point Target</strong> sensor shows what the loop is actually chasing: the setpoint, or higher when the soft humidity floor has raised it. The <strong>Dew Point Error</strong> diagnostic is dew point minus that target (positive = too humid). On the OLED, <code>SP</code> shows the target, with a <code>*</code> when it is raised.</p>
 <hr />
 <h2 id="safety-controls">Safety Controls<a class="headerlink" href="#safety-controls" title="Permanent link">&para;</a></h2>
 <h3 id="frost-floor-min-chamber-temp">Frost Floor (Min Chamber Temp)<a class="headerlink" href="#frost-floor-min-chamber-temp" title="Permanent link">&para;</a></h3>
 <p>If chamber air temperature (SHT45) drops below the floor (default 4 °C), the Peltier is suspended until the chamber recovers 2 °C above that point. The heater continues running to aid recovery. Adjust in HA via the <strong>Min Chamber Temperature</strong> number entity.</p>
-<h3 id="dry-floor-min-chamber-rh">Dry Floor (Min Chamber RH)<a class="headerlink" href="#dry-floor-min-chamber-rh" title="Permanent link">&para;</a></h3>
-<p>If chamber relative humidity drops below the floor (default 55%), the Peltier is suspended until humidity recovers 3% above that point. The dry floor mirrors the frost floor on the humidity side — a safety net against over-drying the product. Chamber RH typically stays 65–75% during normal operation, so the 55% floor is rarely triggered except in a runaway dehumidification scenario. Adjust in HA via the <strong>Min Chamber RH (Dry Floor)</strong> number entity (range 30–60%).</p>
-<p>Note: the dew-point setpoint schedule continues advancing while the dry floor holds the Peltier off — only the duty output is gated.</p>
+<h3 id="humidity-floors-min-chamber-rh">Humidity floors (Min Chamber RH)<a class="headerlink" href="#humidity-floors-min-chamber-rh" title="Permanent link">&para;</a></h3>
+<p>The program's dew-point targets assume a chamber at about 17 °C, and <strong>the same dew point is drier air in a warmer chamber</strong>. EspCure can't actively cool, so a warm room means a warm chamber:</p>
+<table>
+<thead>
+<tr>
+<th>Chamber temp</th>
+<th>RH at the 11.1 °C cure hold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>17.2 °C</td>
+<td>67 %</td>
+</tr>
+<tr>
+<td>19 °C</td>
+<td>60 %</td>
+</tr>
+<tr>
+<td>20 °C</td>
+<td>56.5 %</td>
+</tr>
+<tr>
+<td>21 °C</td>
+<td>53 %</td>
+</tr>
+<tr>
+<td>22 °C</td>
+<td>50 %</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>Min Chamber RH (Dry Floor)</strong> setting (default 55 %, range 30–60 %) protects against this in two layers:</p>
+<ul>
+<li><strong>Soft floor (v1.7.0+).</strong> The cooling loop raises its dew-point target so it never dries the chamber below <strong>floor + 3 %</strong> (58 % by default), using the chamber's 2-hour average temperature. In a warm chamber the Peltier then holds about 58 % instead of drying toward 50 %. The <strong>Dew Point Target</strong> sensor and the OLED <code>SP …*</code> show when this is active. In a chamber near 17–19 °C it never engages.</li>
+<li><strong>Hard floor.</strong> If RH still drops <strong>below the floor itself</strong>, the Peltier is suspended (Chamber Status <strong>Dry Floor</strong>) until RH recovers above floor + 3 %. This also covers drying the Peltier didn't cause, such as a leaky door or a dry room.</li>
+</ul>
+<p>Raise the floor if a warm chamber still cures drier than you like (60 % gives a 63 % soft floor). EspCure has no humidifier, so the floors can only stop removing moisture. If the room air or the material is already drier than the floor, RH can still sit below it; keeping the room near 17–19 °C is the real fix.</p>
+<p>The dew-point setpoint schedule keeps advancing while either floor is active. Only the Peltier is affected.</p>
 <h3 id="safety-ceiling-max-chamber-temp">Safety Ceiling (Max Chamber Temp)<a class="headerlink" href="#safety-ceiling-max-chamber-temp" title="Permanent link">&para;</a></h3>
-<p>If chamber air temperature exceeds the ceiling (default 27 °C), the Peltier is forced ON regardless of humidity demand, giving temperature an emergency downward authority. User-adjustable 22–32 °C in HA via <strong>Max Chamber Temperature</strong> number entity. This does not normally activate during standard 17–19 °C operation.</p>
+<p>If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand, until the chamber is 1 °C below the ceiling. This gives temperature an emergency way down. Chamber Status shows <strong>Over-Temp</strong>. Adjust it from 22 to 32 °C with the <strong>Max Chamber Temperature</strong> number entity. It doesn't normally activate at 17–19 °C. The heater target is capped at 26 °C in the web UI and Home Assistant so it isn't set to fight the default ceiling; if you lower the ceiling, keep the target below it.</p>
+<h3 id="sensor-fault">Sensor Fault<a class="headerlink" href="#sensor-fault" title="Permanent link">&para;</a></h3>
+<p>If the chamber sensor stops answering (a loose wire, a failed sensor), its readings turn to "unknown" 95 s after the last good one. Everything then fails safe: the Peltier stops, the heater drops to 0, and Chamber Status shows <strong>Sensor Fault</strong>. The cure program's day schedule keeps running, and control resumes by itself as soon as readings return. Sensor Fault also shows for up to about half a minute after boot, before the first reading.</p>
 <hr />
 <h2 id="home-assistant-automation-examples">Home Assistant Automation Examples<a class="headerlink" href="#home-assistant-automation-examples" title="Permanent link">&para;</a></h2>
 <h3 id="alert-10-day-dry-program-complete">Alert: 10-Day Dry Program Complete<a class="headerlink" href="#alert-10-day-dry-program-complete" title="Permanent link">&para;</a></h3>
@@ -1234,27 +1327,49 @@
 <a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">      </span><span class="nt">message</span><span class="p">:</span><span class="w"> </span><span class="s">"Frost</span><span class="nv"> </span><span class="s">floor</span><span class="nv"> </span><span class="s">active</span><span class="nv"> </span><span class="s">—</span><span class="nv"> </span><span class="s">Peltier</span><span class="nv"> </span><span class="s">suspended</span><span class="nv"> </span><span class="s">until</span><span class="nv"> </span><span class="s">chamber</span><span class="nv"> </span><span class="s">warms."</span>
 <a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">single</span>
 </code></pre></div>
-<h3 id="alert-dew-point-out-of-range">Alert: Dew Point Out of Range<a class="headerlink" href="#alert-dew-point-out-of-range" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">alias</span><span class="p">:</span><span class="w"> </span><span class="s">"EspCure</span><span class="nv"> </span><span class="s">—</span><span class="nv"> </span><span class="s">Dew</span><span class="nv"> </span><span class="s">Point</span><span class="nv"> </span><span class="s">Alert"</span>
+<h3 id="alert-chamber-drying-out-overheating-or-sensor-fault">Alert: Chamber Drying Out, Overheating or Sensor Fault<a class="headerlink" href="#alert-chamber-drying-out-overheating-or-sensor-fault" title="Permanent link">&para;</a></h3>
+<p>Chamber Status reads <code>Dry Floor</code> while the hard humidity floor holds the Peltier off, <code>Over-Temp</code> while the safety ceiling forces it on, and <code>Sensor Fault</code> while the chamber sensor isn't answering (the chamber is uncontrolled). Any of them lasting a while is worth a look: a warm room, a leaky door, a failed hot-side fan, or a loose sensor wire.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">alias</span><span class="p">:</span><span class="w"> </span><span class="s">"EspCure</span><span class="nv"> </span><span class="s">—</span><span class="nv"> </span><span class="s">Dry</span><span class="nv"> </span><span class="s">Floor</span><span class="nv"> </span><span class="s">/</span><span class="nv"> </span><span class="s">Over-Temp</span><span class="nv"> </span><span class="s">/</span><span class="nv"> </span><span class="s">Sensor</span><span class="nv"> </span><span class="s">Fault"</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nt">triggers</span><span class="p">:</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">trigger</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numeric_state</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sensor.espcure_dew_point</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nt">above</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nt">for</span><span class="p">:</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">      </span><span class="nt">hours</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">trigger</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numeric_state</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">    </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sensor.espcure_dew_point</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span><span class="nt">below</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="nt">for</span><span class="p">:</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">      </span><span class="nt">hours</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="nt">actions</span><span class="p">:</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">action</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">notify.mobile_app_your_phone</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">    </span><span class="nt">data</span><span class="p">:</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">      </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"EspCure</span><span class="nv"> </span><span class="s">Alert"</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">      </span><span class="nt">message</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="w">        </span><span class="no">Chamber dew point out of range:</span>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">        </span><span class="no">{{ states('sensor.espcure_dew_point') }} °C</span>
-<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">single</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">trigger</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">state</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sensor.espcure_chamber_status</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="nt">to</span><span class="p">:</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"Dry</span><span class="nv"> </span><span class="s">Floor"</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"Over-Temp"</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"Sensor</span><span class="nv"> </span><span class="s">Fault"</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">    </span><span class="nt">for</span><span class="p">:</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">      </span><span class="nt">minutes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="nt">actions</span><span class="p">:</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">action</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">notify.mobile_app_your_phone</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">    </span><span class="nt">data</span><span class="p">:</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">      </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"EspCure</span><span class="nv"> </span><span class="s">Warning"</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">      </span><span class="nt">message</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">        </span><span class="no">Chamber status has been {{ states('sensor.espcure_chamber_status') }}</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">        </span><span class="no">for 30 minutes (RH {{ states('sensor.espcure_chamber_humidity') }} %,</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="w">        </span><span class="no">{{ states('sensor.espcure_chamber_temperature') }} °C).</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">single</span>
+</code></pre></div>
+<h3 id="alert-dew-point-out-of-range">Alert: Dew Point Out of Range<a class="headerlink" href="#alert-dew-point-out-of-range" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">alias</span><span class="p">:</span><span class="w"> </span><span class="s">"EspCure</span><span class="nv"> </span><span class="s">—</span><span class="nv"> </span><span class="s">Dew</span><span class="nv"> </span><span class="s">Point</span><span class="nv"> </span><span class="s">Alert"</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">triggers</span><span class="p">:</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">trigger</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numeric_state</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">    </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sensor.espcure_dew_point</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="nt">above</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="nt">for</span><span class="p">:</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="nt">hours</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">trigger</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">numeric_state</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">    </span><span class="nt">entity_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sensor.espcure_dew_point</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span><span class="nt">below</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">8</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">    </span><span class="nt">for</span><span class="p">:</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">      </span><span class="nt">hours</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="nt">actions</span><span class="p">:</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">action</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">notify.mobile_app_your_phone</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">    </span><span class="nt">data</span><span class="p">:</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="w">      </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"EspCure</span><span class="nv"> </span><span class="s">Alert"</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">      </span><span class="nt">message</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;</span>
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">        </span><span class="no">Chamber dew point out of range:</span>
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="w">        </span><span class="no">{{ states('sensor.espcure_dew_point') }} °C</span>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">single</span>
 </code></pre></div>
 
 
@@ -1373,10 +1488,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.progress", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.code.annotate", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
