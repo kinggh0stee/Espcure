@@ -29,7 +29,7 @@ You are the safety reviewer for **EspCure**. Your approval is required before an
 ### Thermal safety
 - [ ] Frost protection thresholds intact: Peltier OFF below `min_chamber_temp` (default 4 °C), resume at floor + 2 °C
 - [ ] `frost_active` global used correctly — forces **Peltier** off while active; the heat-only PID keeps running (heating aids recovery)
-- [ ] High-temp safety ceiling present: `max_chamber_temp` (default 27 °C) forces the Peltier on above the limit via the `overtemp_active` latch (1 °C hysteresis; heat-only PID can't cool); heater target capped below it (climate `visual.max_temperature`)
+- [ ] High-temp safety ceiling present: `max_chamber_temp` (default 27 °C) forces the Peltier on above the limit via the `overtemp_active` latch (1 °C hysteresis; heat-only PID can't cool); heater target clamped ≥ 1 °C below it on the device (climate `on_control` + `max_chamber_temp` on_value; `visual.max_temperature` 26 °C is only the UI slider)
 - [ ] PTC heater does not exceed the interior temperature ceiling
 - [ ] Peltier hot-side heatsink + fan confirmed in hardware
 - [ ] Whenever the Peltier output is nonzero, the fan is turned on in the **same lambda** (hot-side airflow); sub-1 % **and NaN** duty are rounded to 0 first (`if (!(out >= PELTIER_ON_EPS))`)

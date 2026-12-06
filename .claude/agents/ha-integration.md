@@ -15,7 +15,7 @@ HA entity IDs are `<domain>.<device_name>_<entity name>`: lowercase, with non-al
 
 | Entity | Type | Notes |
 |---|---|---|
-| `climate.espcure_temperature_control` | Climate | **Heat-only** PID (modes HEAT / OFF); target capped at 26 °C in the UI, default 17.2 °C |
+| `climate.espcure_temperature_control` | Climate | **Heat-only** PID (modes HEAT / OFF); target capped at 26 °C in the UI and ≥ 1 °C below the safety ceiling on the device, default 17.2 °C |
 | `sensor.espcure_chamber_temperature` | Sensor | °C |
 | `sensor.espcure_chamber_humidity` | Sensor | % RH |
 | `sensor.espcure_dew_point` | Sensor | °C (Magnus, from T + RH) |

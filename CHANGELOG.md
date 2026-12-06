@@ -6,6 +6,23 @@ All notable changes to EspCure are documented here.
 
 ## [Unreleased]
 
+## v1.7.1 — 2026-12-06
+
+**Upgrading from v1.7.0:** OTA as usual; no migration. If your heater target was ever set at or above Max Chamber Temperature − 1 °C, it is clamped on boot (logged as a warning).
+
+### Changed
+- **The heater target is now capped on the device, not just in the UI.** In v1.7.0 the 26 °C cap only limited the web UI and Home Assistant sliders, and the device's own web page (no login on the LAN) accepted any target.
+  - The climate's `on_control` now clamps every request to **1 °C below Max Chamber Temperature**, wherever it comes from: the web UI/REST, HA, a lambda, or the stored value at boot. That is the point where the over-temp latch releases, so the heater can't be set to fight the Peltier the ceiling forces on.
+  - Lowering the ceiling pulls an over-high target down with it.
+  - Clamps are logged as warnings.
+
+### Added
+- **Docs Check CI workflow** (`.github/workflows/docs-check.yml`): PRs that touch the docs run `mkdocs build --strict`. `mkdocs.yml` now turns broken page links, links to pages outside the nav, and missing `#anchors` into warnings, so a bad link fails the PR instead of reaching the live site.
+
+### Fixed
+- **The 12 V power diagram now draws every fuse with its rating:** main 20 A\*, buck 1–2 A, fan rail 2 A, Peltier 15 A and heater 7.5 A, plus a legend entry and a fusing note. The "fuses not drawn" caveat in `docs/hardware.md` is gone.
+- **Both wiring diagrams cut off their last note line.** Their canvas now sizes itself to fit the notes. On the power diagram, the whole PSU-sizing note had been clipped.
+
 ## v1.7.0 — 2026-12-05
 
 **Upgrading from v1.6.x:** OTA as usual; no migration is needed. One new entity, `sensor.espcure_dew_point_target`, appears in Home Assistant. If your chamber runs warmer than about 19.5 °C during the cure hold, expect the Peltier to work less and RH to hold near 58 % rather than sinking toward 50 %. That is the new soft floor at work.

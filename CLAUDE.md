@@ -58,7 +58,7 @@ docs/
   display-plan.md       Display hardware options, wiring, ESPHome config skeleton
   wiring_diagrams.py    Pillow script that renders wiring_control.png + wiring_power.png
   wiring_control.png    Control-side wiring diagram (embedded in hardware docs)
-  wiring_power.png      12 V power-side wiring diagram
+  wiring_power.png      12 V power-side wiring diagram (incl. every fuse + rating)
   sht_wiring.py         Pillow script that renders sht_wiring.png (chamber-sensor wiring)
   sht_wiring.png        SHT45/SHT31 wiring diagram
   assets/
@@ -71,6 +71,7 @@ docs/
   workflows/
     validate.yml        ESPHome CI: `esphome config` + matrix compile of both sensor variants (PRs + main pushes)
     docs.yml            Auto-deploy MkDocs to GitHub Pages on push to main
+    docs-check.yml      `mkdocs build --strict` on PRs touching docs/mkdocs (broken links/anchors fail)
 .claude/
   agents/               Sub-agent definitions (see below)
   settings.json         Permissions
@@ -85,7 +86,7 @@ All ESPHome work lives in **`espcure.yaml`**. Key sections:
 | `substitutions` (device identity) | `device_name`/`friendly_name` — per-unit hostname (`http://<device_name>.local`), HA entity prefix, setup-AP SSID. `mac_suffix` (default `"false"`) appends the MAC for batch flashing. `fw_version` — single source of truth for the firmware version; **bump it on every release** (feeds `esphome.project.version` + the Firmware Version text sensor). |
 | `substitutions.sht_platform` | Chamber sensor select: `sht3xd` (SHT31) or `sht4x` (SHT45); **ships as `sht4x`** with the SHT31 lines commented inline. Swap also sets the `sht_heater_on`/`sht_heater_off` substitutions (heater API differs) — no lambda editing. CI compiles both variants. |
 | `wifi.power_save_mode: none` | Keeps the radio always-on. Do NOT remove — ESP-IDF's default modem sleep gets the device evicted by some APs (~15 min disconnect flaps, notably Ubiquiti). |
-| `climate.pid` | **Heat-only** temperature PID (heater chases temp), named "Temperature Control" — defaults Kp=0.35, Ki=0.005, Kd=1.2; deadband ±0.5 °C; default target 17.2 °C (63 °F); `visual.max_temperature: 26 °C` (below the default 27 °C ceiling, so the heater isn't set to fight it; a web-UI/HA limit only, since ESPHome doesn't clamp a target sent by other means). On boot it is set to `mode: HEAT`. |
+| `climate.pid` | **Heat-only** temperature PID (heater chases temp), named "Temperature Control" — defaults Kp=0.35, Ki=0.005, Kd=1.2; deadband ±0.5 °C; default target 17.2 °C (63 °F); heater target held ≥ 1 °C below `max_chamber_temp` **on the device**: an `on_control` lambda clamps every request (web UI/REST, HA, lambdas, boot restore — all go through `ClimateCall::perform()`, whose control callbacks run before validation), and `max_chamber_temp`'s on_value pulls the target down when the ceiling is lowered. `visual.max_temperature: 26 °C` additionally caps the UI/HA slider. On boot it is set to `mode: HEAT`. |
 | `output.ledc` (peltier) | 15 Hz; both TECs in parallel on GPIO18. **Not a PID output** — driven by the 20 s Allende loop as continuous duty 0.0–1.0. |
 | `output.ledc` (heater) | 15 Hz; PTC element on GPIO19; `heat_output` of the PID |
 | `interval` (20 s) | **Allende self-tuning cooling loop**: drives the Peltier with continuous duty (0.0–1.0), proportional output plus adaptive bias learning. Outputs the `peltier_duty` global + `peltier_output` LEDC. Each tick first refreshes state that never touches the Peltier: dry-floor hysteresis (`dry_floor_active`), the 2 h temperature average (`chamber_t_slow`), the effective target (`dp_target` = max(setpoint, DP giving floor + 3 % RH at `chamber_t_slow`)) and the over-temp latch (`overtemp_active`, 1 °C hysteresis). Then the priority chain: frost guard → high-temp ceiling (while `overtemp_active`) → dew-point mode → sensor fault → dry floor → Allende math vs `dp_target`. Sub-1 % **or NaN** output is rounded to 0 (`if (!(out >= PELTIER_ON_EPS))`), and a NaN bias resets to 1.0. VPD control is internal/dead (entities untouched for a one-line revert). |
@@ -95,7 +96,7 @@ All ESPHome work lives in **`espcure.yaml`**. Key sections:
 | `switch.status_led_enable` | Gates the 2 s status-LED loop (default ON). OFF turns the WS2812 off and stops the loop driving it; fan control is unaffected. |
 | `time` (homeassistant + sntp) | Both platforms set the **same** ESP32 system clock (whichever synced last wins), so either one keeps it valid. Day math uses the UTC epoch only, so the source and timezone don't matter. No cron: day advancement runs every 60 s via the epoch-anchored interval (restored `dry10_start_epoch`). |
 | `number.*_setpoint` | User-facing setpoints exposed to HA and web UI. `dew_point_hysteresis` (renamed on UI to "Dew Point Deadband") default 0.1 °C: now serves dual roles in Allende loop — (a) gates bias adaptation (`\|error\| > deadband`), and (b) triggers satisfied-cutoff (force Peltier to 0 if `error < -deadband`). Both are measured against the effective target `dp_target`. `restore_value: true` — existing units keep their stored value across OTA updates. |
-| `number.min_chamber_temp` / `number.max_chamber_temp` | Frost floor (default 4 °C) and high-temp safety ceiling (default 27 °C) |
+| `number.min_chamber_temp` / `number.max_chamber_temp` | Frost floor (default 4 °C) and high-temp safety ceiling (default 27 °C). `max_chamber_temp`'s on_value clamps the heater target to ceiling − 1 °C if it is now above that. |
 | `number.min_chamber_rh` | Dry floor (default 55 %, range 30–60 %), two layers. **Soft**: the 20 s loop's target is raised to hold floor + 3 % RH at `chamber_t_slow`. **Hard**: below the floor itself the Peltier is suspended until RH recovers 3 % above the floor, with the bias integrator frozen. Max 60 so the soft floor (63 %) stays below the cure hold's 67 % at 17.2 °C. |
 | `number.allende_cool_gain` | Proportional gain for the Allende cooling loop (default 0.03125, range 0.0–0.2, unit 1/°C). It adds `gain × error` to the 0.5 baseline before the bias multiplies it, about 3 % duty per °C at bias 1. It rarely needs changing, and a pinned bias reflects load, not gain. |
 | `number.pid_k*` | Live PID tuning — `on_value` calls `set_control_parameters` |
@@ -166,6 +167,7 @@ The docs site is automatically deployed by `.github/workflows/docs.yml` on every
 |---|---|---|---|
 | ESPHome Validate | `.github/workflows/validate.yml` | PR or push to `main` touching `espcure.yaml`, `secrets.yaml.example`, `requirements.txt`, or the workflow itself; also manual `workflow_dispatch` | Writes a placeholder `secrets.yaml` and runs `esphome config espcure.yaml`. Then a **matrix compile job** builds firmware for both `sht_platform` values. The SHT31 run overrides the heater substitutions to the real `write_command(0x306D/0x3066)` statements; the SHT45 run overrides them to `";"`. Both heater paths are therefore compiled. The PlatformIO/ESP-IDF toolchain is cached. |
 | Deploy Docs | `.github/workflows/docs.yml` | Push to `main` (any file) or manual `workflow_dispatch` | Installs `requirements-docs.txt`, runs `mkdocs gh-deploy --force` to GitHub Pages |
+| Docs Check | `.github/workflows/docs-check.yml` | PR touching `docs/**`, `mkdocs.yml`, `requirements-docs.txt` or the workflow; manual `workflow_dispatch` | `mkdocs build --strict`. The `validation:` block in `mkdocs.yml` makes broken page links, links to pages outside the nav and missing `#anchors` warnings, so they fail the PR. Run it locally before pushing doc changes. |
 
 No real credentials are stored in the repo. The dummy `api_encryption_key` used in CI is a valid base64-encoded 32-byte value so the ESPHome parser accepts it.
 

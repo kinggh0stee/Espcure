@@ -114,7 +114,7 @@ The dew-point setpoint schedule keeps advancing while either floor is active. On
 
 ### Safety Ceiling (Max Chamber Temp)
 
-If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand, until the chamber is 1 °C below the ceiling. This gives temperature an emergency way down. Chamber Status shows **Over-Temp**. Adjust it from 22 to 32 °C with the **Max Chamber Temperature** number entity. It doesn't normally activate at 17–19 °C. The heater target is capped at 26 °C in the web UI and Home Assistant so it isn't set to fight the default ceiling; if you lower the ceiling, keep the target below it.
+If chamber air rises above the ceiling (default 27 °C), the Peltier is forced ON at 100 % (fan ON) whatever the humidity demand, until the chamber is 1 °C below the ceiling. This gives temperature an emergency way down. Chamber Status shows **Over-Temp**. Adjust it from 22 to 32 °C with the **Max Chamber Temperature** number entity. It doesn't normally activate at 17–19 °C. The heater target is held at least 1 °C below the ceiling on the device itself (v1.7.1), so the heater can never be set to fight it; lowering the ceiling pulls the target down with it.
 
 ### Sensor Fault
 

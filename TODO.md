@@ -38,7 +38,7 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 - [x] **Program start/stop survives a power cut** (flash write within ~2 s)
 - [x] **"Over-Temp" Chamber Status**; dry-floor flag evaluated every tick
 - [x] **Completion always leaves the 11.1 °C cure hold** (manual day 10 / outage catch-up used to keep the earlier stage's setpoint)
-- [x] **Safety ceiling 1 °C hysteresis**; heater target capped at 26 °C in the web UI/HA (below the ceiling)
+- [x] **Safety ceiling 1 °C hysteresis**; heater target capped at 26 °C in the web UI/HA (below the ceiling) — and on the device itself since v1.7.1
 - [x] **Dead sensor fails safe**: a 95 s `timeout` filter turns a frozen SHT reading into NaN (Peltier off, heater 0); new "Sensor Fault" Chamber Status
 - [x] **Fan rule hardened** (NaN duty → 0, NaN bias → 1.0); 2 h average forgets a stale value after 30 min without readings
 - [x] **SHT31 heater pulse actually works** (raw heater commands; `set_heater_enabled()` only applied at boot) — CI compiles it
@@ -139,8 +139,9 @@ Priority: 🔴 Critical · 🟡 High · 🟢 Nice-to-have · ✅ Done
 ## 🟢 Documentation
 
 - [ ] Wiring photo guide (reference photos for each SSR connection)
-- [ ] Draw the fuses (main, Peltier, heater, fan rail, buck) in `docs/wiring_power.png` — edit `docs/wiring_diagrams.py` and re-render; the diagram currently carries a "fuses not drawn" note
-- [ ] Consider enforcing the heater-target cap on the device (clamp the climate target below `max_chamber_temp` in firmware): the 26 °C cap is a web-UI/HA limit only, and the device web page (no `web_server` auth) accepts any target over REST from the LAN. Optionally add `web_server: auth:` (needs new `!secret` keys)
+- [x] Fuses drawn in `docs/wiring_power.png` (main, buck, fan rail, Peltier, heater, with ratings) — v1.7.1; both diagrams also size their canvas to fit their notes (the last note used to be clipped)
+- [x] Heater-target cap enforced on the device (v1.7.1): the climate `on_control` clamps any request to ceiling − 1 °C, and lowering the ceiling pulls the target down
+- [ ] Consider `web_server: auth:` (needs new `!secret` keys): the device web page accepts control from anyone on the LAN
 - [ ] Verify the SHT31 Clear Sensor Condensation heater pulse on real SHT31 hardware (v1.7.0 sends the raw `0x306D`/`0x3066` commands; compile-tested only — the reference unit runs an SHT45)
 - [ ] Video walkthrough of web UI and HA dashboard
 - [x] GitHub Actions CI — `.github/workflows/validate.yml` runs `esphome config` + compiles both sensor variants on PRs
