@@ -50,7 +50,7 @@ substitutions:
   # Firmware version — single source of truth. Bump this on every release; it
   # feeds both esphome.project.version (boot log + HA device info) and the
   # "Firmware Version" diagnostic text sensor shown on the web UI.
-  fw_version: "1.7.0"
+  fw_version: "1.7.1"
 
   # Chamber sensor — SHT45 (sht4x) is ACTIVE. The sht4x platform has no
   # on-demand heater API, so the Clear Sensor Condensation button just takes a
@@ -710,7 +710,8 @@ number:
   # ── High-temperature safety ceiling ──────────────────────────────────────────
   # Heat-only PID can't cool, so this forces the Peltier ON above this limit
   # (independent of humidity mode) until the chamber is 1 °C below it. Default
-  # 27 °C — a safety net, well above the normal 17–19 °C curing range.
+  # 27 °C — a safety net, well above the normal 17–19 °C curing range. The
+  # heater target is held at least 1 °C below it (climate on_control).
   - platform: template
     id: max_chamber_temp
     name: "Max Chamber Temperature (Safety Ceiling)"
@@ -726,6 +727,16 @@ number:
     web_server:
       sorting_group_id: grp_setup
       sorting_weight: 2
+    on_value:
+      - lambda: |-
+          // Lowering the ceiling under the current heater target pulls the
+          // target down with it (the climate's on_control does the clamping).
+          // A not-yet-restored target (NaN) compares false and is left alone.
+          if (id(temp_pid).target_temperature > x - 1.0f) {
+            auto call = id(temp_pid).make_call();
+            call.set_target_temperature(x - 1.0f);
+            call.perform();
+          }
 
   # ── Dry floor (minimum humidity) ─────────────────────────────────────────────
   # Two layers, one knob:
@@ -911,13 +922,30 @@ climate:
     icon: "mdi:thermometer"
     default_target_temperature: 17.2    # 17.2 °C (63 °F) — matches validated program default
     heat_output: heater_output
-    # Cap the target below the default 27 °C safety ceiling in the web UI and HA
-    # (ESPHome's default cap is 30 °C), so the heater isn't set to fight the
-    # Peltier the ceiling forces on. It is a UI limit: the device itself doesn't
-    # clamp a target sent by other means. If you lower Max Chamber Temperature,
-    # keep the target below it.
+    # The heater must never be set to fight the Peltier the safety ceiling forces
+    # on. Two layers:
+    #  - visual.max_temperature caps the slider in the web UI and HA at 26 °C
+    #    (1 °C under the default 27 °C ceiling; ESPHome's default is 30 °C).
+    #  - on_control below enforces it ON THE DEVICE for every source -- web UI /
+    #    REST (no auth on the LAN), HA, lambdas, and the boot-time restore, which
+    #    all go through ClimateCall::perform() -- clamping the target to 1 °C
+    #    under the *current* Max Chamber Temperature (where the over-temp latch
+    #    releases). Lowering the ceiling pulls the target down (see its on_value).
     visual:
       max_temperature: 26 °C
+    on_control:
+      - lambda: |-
+          // Runs before the call is validated and applied, so editing x clamps
+          // the request itself. A NaN ceiling (not restored yet) compares false
+          // and leaves the request alone.
+          auto req = x.get_target_temperature();
+          if (req.has_value()) {
+            const float cap = id(max_chamber_temp).state - 1.0f;
+            if (*req > cap) {
+              ESP_LOGW("espcure", "Heater target %.1f C clamped to %.1f C (1 C below the safety ceiling)", *req, cap);
+              x.set_target_temperature(cap);
+            }
+          }
     web_server:
       sorting_group_id: grp_climate
       sorting_weight: 2
