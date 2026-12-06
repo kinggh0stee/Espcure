@@ -8,19 +8,22 @@ All notable changes to EspCure are documented here.
 
 ## v1.7.1 — 2026-12-06
 
-**Upgrading from v1.7.0:** OTA as usual; no migration. If your heater target was ever set at or above Max Chamber Temperature − 1 °C, it is clamped on boot (logged as a warning).
+**Upgrading from v1.7.0:** OTA as usual; no migration. If your stored heater target is above Max Chamber Temperature − 1 °C, it is clamped on the first boot (logged as a warning).
 
 ### Changed
 - **The heater target is now capped on the device, not just in the UI.** In v1.7.0 the 26 °C cap only limited the web UI and Home Assistant sliders, and the device's own web page (no login on the LAN) accepted any target.
   - The climate's `on_control` now clamps every request to **1 °C below Max Chamber Temperature**, wherever it comes from: the web UI/REST, HA, a lambda, or the stored value at boot. That is the point where the over-temp latch releases, so the heater can't be set to fight the Peltier the ceiling forces on.
   - Lowering the ceiling pulls an over-high target down with it.
   - Clamps are logged as warnings.
+  - The clamp waits until the ceiling has loaded its saved value, so it can never apply a bogus cap during boot.
 
 ### Added
 - **Docs Check CI workflow** (`.github/workflows/docs-check.yml`): PRs that touch the docs run `mkdocs build --strict`. `mkdocs.yml` now turns broken page links, links to pages outside the nav, and missing `#anchors` into warnings, so a bad link fails the PR instead of reaching the live site.
 
 ### Fixed
 - **The 12 V power diagram now draws every fuse with its rating:** main 20 A\*, buck 1–2 A, fan rail 2 A, Peltier 15 A and heater 7.5 A, plus a legend entry and a fusing note. The "fuses not drawn" caveat in `docs/hardware.md` is gone.
+  - The buck's −12 V return now runs around the loads to the return bus. It used to cross every fused +12 V branch wire right at the fuses, where a fuse terminal could be misread as touching ground.
+  - The ESP32 box is wide enough for its title.
 - **Both wiring diagrams cut off their last note line.** Their canvas now sizes itself to fit the notes. On the power diagram, the whole PSU-sizing note had been clipped.
 
 ## v1.7.0 — 2026-12-05

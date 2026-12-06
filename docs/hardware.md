@@ -177,7 +177,7 @@ Note: without a cold-plate sensor, the protection reacts to chamber air temperat
 
 A **Max Chamber Temperature** number entity (default 27 °C, user-adjustable 22–32 °C) forces the Peltier cooling ON (fan ON) above the ceiling, whatever the humidity demand, until the chamber is 1 °C below it. This gives temperature an emergency way down. The 1 °C hysteresis keeps a hot room from flipping the TECs between 100 % and off every few minutes. In normal operation (17–19 °C), this ceiling never activates.
 
-The heater can't be set to fight the ceiling. The device itself holds its target at least **1 °C below Max Chamber Temperature**, clamping any higher request whatever sends it: the web UI, Home Assistant, an automation, or a stored value at boot. Lowering the ceiling pulls the target down with it. The web UI/HA slider also stops at 26 °C (since v1.7.1).
+The heater can't be set to fight the ceiling. Since v1.7.1 the device itself holds its target at least **1 °C below Max Chamber Temperature**, clamping any higher request whatever sends it: the web UI, Home Assistant, an automation, or a stored value at boot. Lowering the ceiling pulls the target down with it. The web UI/HA slider also stops at 26 °C.
 
 ## Original Control Board Removal
 

@@ -731,7 +731,9 @@ number:
       - lambda: |-
           // Lowering the ceiling under the current heater target pulls the
           // target down with it (the climate's on_control does the clamping).
-          // A not-yet-restored target (NaN) compares false and is left alone.
+          // Before the PID's setup its target is NaN (Climate initializes it
+          // that way), so the boot-time restore of this number compares false
+          // and leaves the not-yet-started climate alone.
           if (id(temp_pid).target_temperature > x - 1.0f) {
             auto call = id(temp_pid).make_call();
             call.set_target_temperature(x - 1.0f);
@@ -920,7 +922,10 @@ climate:
     name: "Temperature Control"
     sensor: chamber_temp
     icon: "mdi:thermometer"
-    default_target_temperature: 17.2    # 17.2 °C (63 °F) — matches validated program default
+    # 17.2 °C (63 °F) matches the validated program default. Keep it below 21 °C:
+    # with no saved state (first boot), the PID assigns this directly, without
+    # on_control, and 21 °C is the lowest possible cap (22 °C ceiling - 1 °C).
+    default_target_temperature: 17.2
     heat_output: heater_output
     # The heater must never be set to fight the Peltier the safety ceiling forces
     # on. Two layers:
@@ -936,10 +941,14 @@ climate:
     on_control:
       - lambda: |-
           // Runs before the call is validated and applied, so editing x clamps
-          // the request itself. A NaN ceiling (not restored yet) compares false
-          // and leaves the request alone.
+          // the request itself. Skipped until the ceiling has published its
+          // restored value: Number::state has no initializer and is NOT NaN
+          // before that, so it would give a bogus cap (0 - 1 = -1 C). Numbers
+          // set up before the climate, so the cap is live by the time the PID
+          // restores; if that order ever flipped, the ceiling's on_value would
+          // still pull a high target down once the ceiling publishes.
           auto req = x.get_target_temperature();
-          if (req.has_value()) {
+          if (req.has_value() && id(max_chamber_temp).has_state()) {
             const float cap = id(max_chamber_temp).state - 1.0f;
             if (*req > cap) {
               ESP_LOGW("espcure", "Heater target %.1f C clamped to %.1f C (1 C below the safety ceiling)", *req, cap);

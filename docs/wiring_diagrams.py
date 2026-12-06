@@ -199,7 +199,7 @@ def power_diagram():
     BUSY = 1000          # -12 V / GND return bus (horizontal, black)
 
     poly(d, [(RAILX, 230), (RAILX, 880)], RED, 8)
-    poly(d, [(300, BUSY), (1360, BUSY)], BLACK, 8)
+    poly(d, [(300, BUSY), (1395, BUSY)], BLACK, 8)
     d.text((RAILX - 12, 222), "+12 V", font=F_LEGB, fill=RED, anchor="mm")
     d.text((300, BUSY + 26), "−12 V return (common)", font=F_SM, fill=BLACK, anchor="lm")
 
@@ -211,8 +211,12 @@ def power_diagram():
 
     box(d, 560, 210, 820, 300, "Buck 12→5 V", (245, 238, 226))
     poly(d, [(RAILX, 250), (560, 250)], RED); dot(d, RAILX, 250, RED)
-    poly(d, [(560, 290), (540, 290), (540, BUSY)], BLACK); dot(d, 540, BUSY, BLACK)
-    box(d, 900, 215, 1180, 295, "ESP32-C6  (VIN 5 V)", (224, 234, 248))
+    # Buck IN− goes right, above the SSRs and around the loads, to the end of the
+    # return bus. Dropping it between the rail and the SSRs would cross every
+    # fused +12 V branch wire, the one place a builder could misread a fuse
+    # terminal as touching ground. Ends 4 px past the bus centre to square the corner.
+    poly(d, [(690, 300), (690, 325), (1395, 325), (1395, BUSY + 4)], BLACK)
+    box(d, 900, 215, 1220, 295, "ESP32-C6  (VIN 5 V)", (224, 234, 248))
     poly(d, [(820, 255), (900, 255)], RED)
 
     ssr = [
