@@ -70,20 +70,46 @@ def legend(d, x, y, items):
         x += 250
 
 
+NOTE_LINE, NOTE_GAP = 29, 5
+
+
 def notes(d, x, y, lines, width=118):
     for n in lines:
         wrapped = textwrap.wrap(n, width=width)
         for i, line in enumerate(wrapped):
             d.text((x, y), ("•  " if i == 0 else "    ") + line, font=F_NOTE, fill=(70, 74, 82), anchor="lm")
-            y += 29
-        y += 5
+            y += NOTE_LINE
+        y += NOTE_GAP
+
+
+def notes_height(lines, width=118):
+    """Pixels the notes() block needs, so the canvas can be sized to fit it
+    (a fixed height used to clip the last note)."""
+    return sum(len(textwrap.wrap(n, width=width)) for n in lines) * NOTE_LINE + len(lines) * NOTE_GAP
+
+
+FUSE_FILL = (255, 228, 150)   # blade-fuse amber
+
+
+def fuse(d, cx, cy, label, below=False):
+    """Inline blade fuse on a horizontal wire: body + element line + rating."""
+    w, h = 50, 22
+    d.rounded_rectangle([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], radius=5,
+                        fill=FUSE_FILL, outline=INK, width=2)
+    d.line([cx - w / 2 + 7, cy, cx + w / 2 - 7, cy], fill=INK, width=2)
+    ty = cy + h / 2 + 15 if below else cy - h / 2 - 15
+    d.text((cx, ty), label, font=F_PIN, fill=INK, anchor="mm")
 
 
 # ════════════════════════════════════════════════════════════════════════════
 # Diagram 1 — Control / low-voltage side
 # ════════════════════════════════════════════════════════════════════════════
 def control_diagram():
-    W, H = 1680, 1160
+    ctrl_notes = [
+        "Each GPIO drives an SSR-40 DD control input (IN+); all SSR IN− share the ESP32 GND. Outputs are active-HIGH; GPIO18/19 run LEDC at 15 Hz.",
+        "3.3 V control is at the SSR-40 DD minimum (3 V) — test each SSR triggers reliably; if marginal add a 2N2222 NPN driver on the GPIO line.",
+    ]
+    W, H = 1680, 1075 + notes_height(ctrl_notes) + 30
     img, d = new(W, H)
     d.text((W / 2, 40), "EspCure — Control Wiring  (3.3 V logic side)", font=F_TITLE, fill=INK, anchor="mm")
     d.text((W / 2, 84), "ESP32-C6 GPIO → SSR control inputs  •  on-board LED & button  •  I²C sensors on a separate diagram",
@@ -148,10 +174,7 @@ def control_diagram():
            font=F_NOTE, fill=(70, 74, 82), anchor="lm")
 
     legend(d, 150, 1035, [("GPIO5 fan", ORANGE), ("GPIO18 TEC", BLUE), ("GPIO19 heater", GREY), ("GND common", BLACK)])
-    notes(d, 150, 1075, [
-        "Each GPIO drives an SSR-40 DD control input (IN+); all SSR IN− share the ESP32 GND. Outputs are active-HIGH; GPIO18/19 run LEDC at 15 Hz.",
-        "3.3 V control is at the SSR-40 DD minimum (3 V) — test each SSR triggers reliably; if marginal add a 2N2222 NPN driver on the GPIO line.",
-    ])
+    notes(d, 150, 1075, ctrl_notes)
     img.save("docs/wiring_control.png")
     print("wrote docs/wiring_control.png", img.size)
 
@@ -160,17 +183,23 @@ def control_diagram():
 # Diagram 2 — 12 V power side
 # ════════════════════════════════════════════════════════════════════════════
 def power_diagram():
-    W, H = 1700, 1220
+    pwr_notes = [
+        "SSR load terminals are stamped +/− but the SSR only switches the +12 V line: PSU +12 V → SSR + in, SSR − out → load +. The − terminal is NOT ground — each load's negative returns to the −12 V bus and never touches an SSR.",
+        "All three SSR-40 DD + terminals tap the +12 V rail; the fan rail SSR powers all three fans together (it switches ON whenever a cure program is active, or the Peltier or heater is active).",
+        "Fuses (blade, +12 V side; wire both conductors of each run for its fuse): main 20 A on 12 AWG (*25 A on 10 AWG if the measured total exceeds 16 A, within the PSU rating), Peltier 15 A / 14 AWG, heater 7.5 A / 16 AWG, fan rail 2 A / 18 AWG, buck 1–2 A. The heater and the fans never share a fuse. Recommended (not drawn): a manual-reset NC thermal cutoff on each TEC heatsink. Details: docs/hardware.md → Fusing.",
+        "The 25 A PSU covers 2× TEC + heater (~4.2 A) + fans with headroom. Mount each SSR-40 DD on a heatsink when it carries > 5 A. The buck (LM2596 / MP1584EN) drops 12 V → 5 V for the ESP32 VIN.",
+    ]
+    W, H = 1700, 1100 + notes_height(pwr_notes, width=128) + 30
     img, d = new(W, H)
     d.text((W / 2, 40), "EspCure — Power Wiring  (12 V side)", font=F_TITLE, fill=INK, anchor="mm")
-    d.text((W / 2, 84), "12 V PSU feeds the buck (ESP) and three SSR-switched loads  •  common negative return",
+    d.text((W / 2, 84), "12 V PSU feeds the buck (ESP) and three SSR-switched loads  •  every branch fused  •  common negative return",
            font=F_SUB, fill=(90, 95, 105), anchor="mm")
 
     RAILX = 470          # +12 V rail (vertical, red)
     BUSY = 1000          # -12 V / GND return bus (horizontal, black)
 
     poly(d, [(RAILX, 230), (RAILX, 880)], RED, 8)
-    poly(d, [(300, BUSY), (1360, BUSY)], BLACK, 8)
+    poly(d, [(300, BUSY), (1395, BUSY)], BLACK, 8)
     d.text((RAILX - 12, 222), "+12 V", font=F_LEGB, fill=RED, anchor="mm")
     d.text((300, BUSY + 26), "−12 V return (common)", font=F_SM, fill=BLACK, anchor="lm")
 
@@ -182,8 +211,12 @@ def power_diagram():
 
     box(d, 560, 210, 820, 300, "Buck 12→5 V", (245, 238, 226))
     poly(d, [(RAILX, 250), (560, 250)], RED); dot(d, RAILX, 250, RED)
-    poly(d, [(560, 290), (540, 290), (540, BUSY)], BLACK); dot(d, 540, BUSY, BLACK)
-    box(d, 900, 215, 1180, 295, "ESP32-C6  (VIN 5 V)", (224, 234, 248))
+    # Buck IN− goes right, above the SSRs and around the loads, to the end of the
+    # return bus. Dropping it between the rail and the SSRs would cross every
+    # fused +12 V branch wire, the one place a builder could misread a fuse
+    # terminal as touching ground. Ends 4 px past the bus centre to square the corner.
+    poly(d, [(690, 300), (690, 325), (1395, 325), (1395, BUSY + 4)], BLACK)
+    box(d, 900, 215, 1220, 295, "ESP32-C6  (VIN 5 V)", (224, 234, 248))
     poly(d, [(820, 255), (900, 255)], RED)
 
     ssr = [
@@ -212,12 +245,20 @@ def power_diagram():
         poly(d, [(LX0, my), (LX0 - 40, my), (LX0 - 40, BUSY)], BLACK)
         dot(d, LX0 - 40, BUSY, BLACK)
 
+    # Fuses, drawn last so each sits on top of its wire. Main fuse between the
+    # PSU and the rail; one per branch where it leaves the rail (buck, fan rail,
+    # Peltier, heater). Heater and fans deliberately on separate fuses.
+    fuse(d, 425, 420, "20 A*", below=True)
+    fuse(d, 515, 250, "1–2 A", below=True)
+    fuse(d, 515, 415, "2 A")
+    fuse(d, 515, 595, "15 A")
+    fuse(d, 515, 775, "7.5 A")
+
     legend(d, 110, 1055, [("+12 V rail", RED), ("switched 12 V", ORANGE), ("−12 V / GND", BLACK), ("5 V → ESP", RED)])
-    notes(d, 110, 1100, [
-        "SSR load terminals are stamped +/− but the SSR only switches the +12 V line: PSU +12 V → SSR + in, SSR − out → load +. The − terminal is NOT ground — each load's negative returns to the −12 V bus and never touches an SSR.",
-        "All three SSR-40 DD + terminals tap the +12 V rail; the fan rail SSR powers all three fans together (it switches ON whenever a cure program is active, or the Peltier or heater is active).",
-        "The 25 A PSU covers 2× TEC + heater (~4.2 A) + fans with headroom. Mount each SSR-40 DD on a heatsink when it carries > 5 A. The buck (LM2596 / MP1584EN) drops 12 V → 5 V for the ESP32 VIN.",
-    ], width=128)
+    # Fuse entry for the legend (the line-style legend() can't draw it).
+    fuse(d, 1132, 1055, "")
+    d.text((1170, 1055), "blade fuse (rating)", font=F_LEGB, fill=INK, anchor="lm")
+    notes(d, 110, 1100, pwr_notes, width=128)
     img.save("docs/wiring_power.png")
     print("wrote docs/wiring_power.png", img.size)
 
