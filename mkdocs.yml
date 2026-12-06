@@ -6,6 +6,15 @@ repo_name: kinggh0stee/Espcure
 edit_uri: edit/main/docs/
 copyright: MIT License — EspCure contributors
 
+# Make link problems warnings, so `mkdocs build --strict` (the Docs Check
+# workflow on PRs) fails on them: broken page links, links to pages outside
+# the nav, and links to #anchors that don't exist on the target page.
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
 theme:
   name: material
   custom_dir: docs/overrides
